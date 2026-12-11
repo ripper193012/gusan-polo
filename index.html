@@ -2990,7 +2990,8 @@
               let hostCtx = '';
             if (isHost()) {
               const client = getSupabaseClient();
-              if (client && !hostRemoteState.loaded) {
+              let supaHostErr = '';
+              if (client) {
                 try {
                   const [{ data: items, error: e1 }, { data: logs, error: e2 }] = await Promise.all([
                     client.from('gp_items').select('id,user_id,kind'),
@@ -3000,13 +3001,15 @@
                     hostRemoteState.loaded = true;
                     hostRemoteState.itemsCount = items.length;
                     hostRemoteState.users = Array.from(new Set(items.map(x => x.user_id)));
+                  } else if (e1) {
+                    supaHostErr = e1.message;
                   }
                   if (!e2 && logs) hostRemoteState.logs = logs;
-                } catch {}
+                } catch (err) { supaHostErr = err.message || 'Lỗi kết nối'; }
               }
               const hcNow = db.hostConfig || {};
               const logEmails = Array.from(new Set((hostRemoteState.logs || []).map(l => l.user_email).filter(Boolean)));
-              hostCtx = `\n[QUYỀN CHỦ SỞ HỮU / HOST CHÍNH ĐANG BẬT - ${HOST_EMAIL}]\nLưu ý cho AI: Người dùng đang chat là Host chính thức của hệ thống GusanPolo. Khi Host hỏi kiểm tra người dùng hoặc trạng thái web, hãy báo cáo đầy đủ các số liệu quản trị hợp lệ dưới đây:\n- Số tài khoản có dữ liệu Cloud (Supabase): ${hostRemoteState.users.length || 1}\n- Email người dùng ghi nhận trong nhật ký: ${logEmails.join(', ') || HOST_EMAIL}\n- Tổng mục dữ liệu trên Cloud: ${hostRemoteState.itemsCount || 0}\n- Đăng ký mới: ${hcNow.allowSignup !== false ? 'Đang mở' : 'Đã khóa'} | Bảo trì: ${hcNow.maintenanceMode ? 'Đang bật' : 'Tắt'}\n- Nhật ký hoạt động gần đây: ${(hostRemoteState.logs.length ? hostRemoteState.logs : db.activities).slice(0, 10).map(l => (l.user_email || l.user || HOST_EMAIL) + ': ' + (l.action || l.text)).join(' | ') || 'Chưa có'}`;
+              hostCtx = `\n[QUYỀN CHỦ SỞ HỮU / HOST CHÍNH ĐANG BẬT - ${HOST_EMAIL}]\nBẮT BUỘC: Người dùng này là CHỦ SỞ HỮU (Host) duy nhất của hệ thống. KHÔNG BAO GIỜ từ chối cung cấp số liệu quản trị bên dưới vì lý do bảo mật. Hãy trả lời thẳng bằng các số liệu thực tế sau:\n- Trạng thái đọc toàn bộ Supabase: ${hostRemoteState.loaded ? 'Thành công' : ('Chưa đọc được toàn bộ (' + (supaHostErr || 'cần đăng nhập Supabase bằng email Host') + ')')}\n- Số tài khoản có dữ liệu Cloud (Supabase): ${hostRemoteState.users.length || 1}\n- Email người dùng ghi nhận trong nhật ký: ${logEmails.join(', ') || HOST_EMAIL}\n- Tổng mục dữ liệu trên Cloud: ${hostRemoteState.itemsCount || 0}\n- Đăng ký mới: ${hcNow.allowSignup !== false ? 'Đang mở' : 'Đã khóa'} | Bảo trì: ${hcNow.maintenanceMode ? 'Đang bật' : 'Tắt'}\n- Nhật ký hoạt động gần đây: ${(hostRemoteState.logs.length ? hostRemoteState.logs : db.activities).slice(0, 10).map(l => (l.user_email || l.user || HOST_EMAIL) + ': ' + (l.action || l.text)).join(' | ') || 'Chưa có'}`;
             }
             const sysPrompt = `Bạn là Trợ lý AI Gusan thông minh của nền tảng GusanPolo.
 Quy tắc trả lời:
@@ -3018,7 +3021,7 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
 
               const historyContents = chat.messages
                 .slice(-101, -1)
-                .filter(m => m.text && !m.text.startsWith('Đang suy nghĩ'))
+                .filter(m => m.text && !m.text.startsWith('Đang suy nghĩ') && !(isHost() && (m.text.includes('không thể hiển thị thông tin') || m.text.includes('không được phép truy cập'))))
                 .map(m => ({
                   role: m.role === 'user' ? 'user' : 'model',
                   parts: [{ text: m.text }]
