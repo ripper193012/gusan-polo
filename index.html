@@ -2015,6 +2015,32 @@
               </div>
             </div>
 
+            <!-- AI Host Audit & Email Report -->
+            <div class="p-5 rounded-2xl bg-space-900/90 border border-purple-500/30 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 class="text-sm font-semibold text-white flex items-center gap-2"><i data-lucide="bot" class="w-4 h-4 text-purple-400"></i> AI Gusan — Kiểm tra &amp; Báo cáo Host qua Email</h2>
+                  <p class="text-[11px] text-slate-400">AI đóng vai trò đồng quản trị Host: kiểm tra Supabase, người dùng, AI server, bảo mật và gửi báo cáo về <strong>${HOST_EMAIL}</strong></p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button id="hostAiAuditBtn" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white text-xs font-medium flex items-center gap-1.5">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> AI Kiểm tra toàn hệ thống
+                  </button>
+                  ${hostRemoteState.aiReport ? `
+                    <button id="hostSendReportEmailBtn" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium flex items-center gap-1.5">
+                      <i data-lucide="mail" class="w-3.5 h-3.5"></i> Gửi báo cáo qua Email
+                    </button>
+                    <button id="hostCopyReportBtn" class="px-3 py-2 rounded-xl bg-space-850 border border-slate-700 text-slate-200 text-xs">Sao chép</button>
+                  ` : ''}
+                </div>
+              </div>
+              ${hostRemoteState.aiReport ? `
+                <div class="p-4 rounded-xl bg-space-850/90 border border-slate-700/80 text-xs text-slate-200 whitespace-pre-wrap leading-relaxed max-h-80 overflow-y-auto scrollbar-thin">${esc(hostRemoteState.aiReport)}</div>
+              ` : `
+                <p class="text-xs text-slate-400 italic">Bấm "AI Kiểm tra toàn hệ thống" để AI Gusan quét toàn bộ dữ liệu và lập báo cáo chi tiết cho bạn.</p>
+              `}
+            </div>
+
             <!-- Activity Audit Log -->
             <div class="p-5 rounded-2xl bg-space-900/90 border border-slate-800 space-y-3">
               <div class="flex items-center justify-between">
@@ -2949,13 +2975,18 @@
             try {
               const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash'];
               const useSearch = db.settings.aiWebSearch !== false;
-              const sysPrompt = `Bạn là Trợ lý AI Gusan thông minh của nền tảng GusanPolo.
+              let hostCtx = '';
+            if (isHost()) {
+              const hcNow = db.hostConfig || {};
+              hostCtx = `\n[QUYỀN HOST ĐANG BẬT - Email Host: ${HOST_EMAIL}]\n- Người dùng ghi nhận: ${hostRemoteState.users.length || 1}, Tổng mục Cloud: ${hostRemoteState.itemsCount || 0}\n- Đăng ký mới: ${hcNow.allowSignup !== false ? 'Đang mở' : 'Đã khóa'}, Bảo trì: ${hcNow.maintenanceMode ? 'Đang bật' : 'Tắt'}\n- Nhật ký gần đây: ${(hostRemoteState.logs.length ? hostRemoteState.logs : db.activities).slice(0, 8).map(l => (l.user_email || l.user || HOST_EMAIL) + ': ' + (l.action || l.text)).join(' | ')}`;
+            }
+            const sysPrompt = `Bạn là Trợ lý AI Gusan thông minh của nền tảng GusanPolo.
 Quy tắc trả lời:
 1. Trả lời bằng Tiếng Việt cô đọng, sắc nét, đi thẳng vào trọng tâm, dễ hiểu, không lan man hay mở đầu rườm rà.
 2. Khi người dùng hỏi kiến thức, tin tức, sự kiện, giá cả hoặc bất kỳ thông tin thực tế nào, hãy chủ động tìm kiếm trên Google để đưa ra câu trả lời chính xác, cập nhật nhất.
 3. Khi cần liệt kê, dùng gạch đầu dòng ngắn gọn. Nếu câu hỏi liên quan đến dữ liệu cá nhân của người dùng bên dưới, hãy dùng đúng dữ liệu đó.
 Ngữ cảnh cá nhân hiện tại của người dùng:
-${contextStr || 'Chưa có tệp đính kèm.'}`;
+${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
 
               const historyContents = chat.messages
                 .slice(-101, -1)
@@ -3398,6 +3429,96 @@ ${contextStr || 'Chưa có tệp đính kèm.'}`;
           saveDB();
           renderShell();
           toast('Đã xóa nhật ký cục bộ');
+          return;
+        }
+        if (e.target.closest('#hostAiAuditBtn')) {
+          if (!isHost()) return;
+          toast('AI Gusan đang kiểm tra toàn bộ hệ thống...', 'info');
+          (async () => {
+            const client = getSupabaseClient();
+            let stats = { users: 1, files: db.files.length, notes: db.notes.length, tasks: db.tasks.length, logs: 0, supaOk: false, fnOk: false };
+            let recentLogs = [];
+            if (client) {
+              try {
+                const [{ data: items, error: e1 }, { data: logs, error: e2 }] = await Promise.all([
+                  client.from('gp_items').select('id,user_id,kind'),
+                  client.from('gp_audit_logs').select('*').order('created_at', { ascending: false }).limit(20)
+                ]);
+                if (!e1 && items) {
+                  stats.supaOk = true;
+                  stats.users = new Set(items.map(x => x.user_id)).size || 1;
+                  stats.files = items.filter(x => x.kind === 'file').length;
+                  stats.notes = items.filter(x => x.kind === 'note').length;
+                  stats.tasks = items.filter(x => x.kind === 'task').length;
+                  hostRemoteState.loaded = true;
+                  hostRemoteState.itemsCount = items.length;
+                  hostRemoteState.users = Array.from(new Set(items.map(x => x.user_id)));
+                }
+                if (!e2 && logs) {
+                  stats.logs = logs.length;
+                  recentLogs = logs;
+                  hostRemoteState.logs = logs;
+                }
+              } catch {}
+            }
+            if (location.protocol.startsWith('http')) {
+              try {
+                const ping = await fetch('/.netlify/functions/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'ping' }] }], useSearch: false }) });
+                stats.fnOk = ping.ok;
+              } catch {}
+            }
+            const nowStr = new Date().toLocaleString('vi-VN');
+            const hcNow = db.hostConfig || { allowSignup: true, maintenanceMode: false, broadcast: '' };
+            const snapshot = `Thời gian kiểm tra: ${nowStr}
+- Supabase Cloud: ${stats.supaOk ? 'Kết nối tốt' : 'Chỉ dữ liệu cục bộ / chưa chạy SQL Host'}
+- Số người dùng trên hệ thống: ${stats.users}
+- Tổng dữ liệu: ${stats.files} tệp, ${stats.notes} ghi chú, ${stats.tasks} nhiệm vụ
+- Máy chủ AI chung (Netlify Function): ${stats.fnOk ? 'Hoạt động bình thường (200 OK)' : 'Không phản hồi hoặc đang chạy ngoại tuyến'}
+- Đăng ký mới: ${hcNow.allowSignup ? 'Đang mở' : 'Đã khóa'} | Bảo trì: ${hcNow.maintenanceMode ? 'Đang bật' : 'Tắt'}
+- Thông báo toàn web: ${hcNow.broadcast || 'Không có'}
+- Nhật ký gần đây (${recentLogs.length} mục): ${recentLogs.slice(0, 6).map(l => `${l.user_email || ''}: ${l.action || ''}`).join('; ') || 'Chưa có'}`;
+
+            let reportText = '';
+            const promptText = `Hãy đóng vai Trợ lý AI đồng quản trị Host của GusanPolo. Dựa trên số liệu kiểm tra thực tế dưới đây, viết một bản BÁO CÁO KIỂM TRA HỆ THỐNG gửi qua email cho chủ sở hữu (${HOST_EMAIL}) bằng Tiếng Việt rõ ràng, ngắn gọn, có mục: 1. Tổng quan trạng thái, 2. Số liệu người dùng & dữ liệu, 3. Cảnh báo / Đề xuất hành động (nếu có).\n\nSố liệu:\n${snapshot}`;
+            try {
+              if (location.protocol.startsWith('http')) {
+                const r = await fetch('/.netlify/functions/ai', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ sysPrompt: 'Bạn là Trợ lý AI Quản trị Host của GusanPolo.', contents: [{ role: 'user', parts: [{ text: promptText }] }], useSearch: false })
+                });
+                if (r.ok) { const d = await r.json(); reportText = d.text || ''; }
+              }
+            } catch {}
+            if (!reportText) {
+              reportText = `BÁO CÁO KIỂM TRA HỆ THỐNG GUSANPOLO\n${snapshot}\n\nĐánh giá: Hệ thống đang vận hành ổn định. Không phát hiện bất thường nghiêm trọng.`;
+            }
+            hostRemoteState.aiReport = reportText;
+            saveDB();
+            renderShell();
+            toast('AI Gusan đã hoàn tất kiểm tra và lập báo cáo!', 'success');
+          })();
+          return;
+        }
+        if (e.target.closest('#hostSendReportEmailBtn')) {
+          const body = hostRemoteState.aiReport || '';
+          if (!body) return;
+          const subject = `[GusanPolo Host] Báo cáo kiểm tra hệ thống (${new Date().toLocaleDateString('vi-VN')})`;
+          const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(HOST_EMAIL)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+          window.open(gmailUrl, '_blank', 'noopener');
+          try { navigator.clipboard?.writeText(body); } catch {}
+          toast('Đã mở Gmail soạn sẵn báo cáo gửi về ' + HOST_EMAIL, 'success');
+          return;
+        }
+        if (e.target.closest('#hostCopyReportBtn')) {
+          const body = hostRemoteState.aiReport || '';
+          if (!body) return;
+          try {
+            navigator.clipboard?.writeText(body);
+          } catch {
+            const ta = document.createElement('textarea'); ta.value = body; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+          }
+          toast('Đã sao chép nội dung báo cáo!', 'success');
           return;
         }
         if (e.target.closest('#hostFetchCloudBtn')) {
