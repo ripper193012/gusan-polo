@@ -522,96 +522,33 @@
             aiWebSearch: true,
             maxHistoryPerNote: 10
           },
+          seedCleanedV2: true,
           security: {
             appLockEnabled: false,
             appPin: '1234',
             otpEnabled: true,
             unusualAlert: true,
             sessions: [
-              { id: 's1', device: 'Windows 11 • Chrome 131', location: 'Hà Nội, VN', current: true, lastActive: now },
-              { id: 's2', device: 'iPhone 16 Pro • iOS App', location: 'Hà Nội, VN', current: false, lastActive: now - 3600000 * 5 }
+              { id: 's1', device: 'Trình duyệt hiện tại', location: 'Việt Nam', current: true, lastActive: now }
             ],
-            logs: [
-              { id: 'l1', action: 'Đăng nhập thành công', device: 'Windows 11 • Chrome', time: now - 1800000, status: 'ok' },
-              { id: 'l2', action: 'Tạo bản sao lưu hệ thống', device: 'Windows 11 • Chrome', time: now - day, status: 'ok' }
-            ]
+            logs: []
           },
-          files: [
-            { id: 'fld_work', name: 'Dự án GusanPolo', type: 'folder', parentId: 'root', color: '#3b82f6', tags: ['Công việc', '2026'], size: 0, starred: true, trashed: false, updatedAt: now - 3600000 * 2 },
-            { id: 'fld_docs', name: 'Tài liệu cá nhân', type: 'folder', parentId: 'root', color: '#8b5cf6', tags: ['Cá nhân'], size: 0, starred: false, trashed: false, updatedAt: now - 2 * day },
-            { id: 'fld_design', name: 'Thiết kế UI/UX', type: 'folder', parentId: 'fld_work', color: '#10b981', tags: ['Design'], size: 0, starred: false, trashed: false, updatedAt: now - day },
-            { id: 'fil_spec', name: 'Đặc tả kiến trúc v1.0.md', type: 'doc', parentId: 'fld_work', tags: ['Tài liệu', 'v1.0'], size: 3420, starred: true, trashed: false, updatedAt: now - 1800000, content: '# Đặc tả GusanPolo v1.0\n\n- Nền tảng lưu trữ đám mây cá nhân.\n- Tích hợp Trợ lý AI Gusan.\n- Bảo mật đa lớp với mã PIN và OTP.' },
-            { id: 'fil_budget', name: 'Ngân sách hạ tầng 2026.csv', type: 'sheet', parentId: 'fld_work', tags: ['Tài chính'], size: 1850, starred: false, trashed: false, updatedAt: now - 5 * 3600000, content: 'Hạng mục,Chi phí/tháng,Ghi chú\nMáy chủ Cloud,2.500.000,Hoạt động tốt\nSao lưu S3,850.000,Tự động hàng ngày' },
-            { id: 'fil_banner', name: 'GusanPolo_Cosmic.svg', type: 'image', parentId: 'fld_design', tags: ['Ảnh', 'Branding'], size: 12400, starred: true, trashed: false, updatedAt: now - day, content: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 320"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="50%" stop-color="#312e81"/><stop offset="100%" stop-color="#2563eb"/></linearGradient></defs><rect width="600" height="320" rx="20" fill="url(#bg)"/><circle cx="480" cy="80" r="65" fill="rgba(139,92,246,0.25)"/><text x="48" y="155" fill="#fff" font-family="Inter" font-size="34" font-weight="700">GUSANPOLO</text><text x="48" y="195" fill="#c7d2fe" font-family="Inter" font-size="16">Kho dữ liệu cá nhân thông minh</text></svg>' },
-            { id: 'fil_old', name: 'Bản nháp cũ.txt', type: 'doc', parentId: 'root', tags: [], size: 420, starred: false, trashed: true, trashedAt: now - day, updatedAt: now - 6 * day, content: 'Nội dung cũ đã xóa vào thùng rác.' }
-          ],
-          notes: [
-            {
-              id: 'note_1',
-              title: 'Lộ trình phát triển GusanPolo',
-              content: 'Tập trung tối ưu trải nghiệm Dark Mode, tốc độ tìm kiếm và đồng bộ hóa giữa Windows, Mobile và Web.',
-              tags: ['Chiến lược', 'v1.0'],
-              pinned: true,
-              starred: true,
-              trashed: false,
-              updatedAt: now - 3600000,
-              checklist: [
-                { id: 'c1', text: 'Hoàn thiện 21 giao diện cốt lõi', done: true },
-                { id: 'c2', text: 'Kiểm thử sao lưu & khôi phục JSON', done: true },
-                { id: 'c3', text: 'Tích hợp OCR cho ảnh & PDF (v1.0)', done: false }
-              ],
-              table: [['Phiên bản', 'Trọng tâm'], ['v0.7', 'Dữ liệu & Lịch sử'], ['v0.8', 'Bảo mật & Thiết bị'], ['v1.0', 'AI Gusan & OCR']],
-              versions: [
-                { id: 'v1', time: now - 2 * day, author: 'Bạn', content: 'Bản nháp đầu tiên về lộ trình GusanPolo.' },
-                { id: 'v2', time: now - 3600000, author: 'Bạn', content: 'Tập trung tối ưu trải nghiệm Dark Mode, tốc độ tìm kiếm và đồng bộ hóa giữa Windows, Mobile và Web.' }
-              ]
-            },
-            {
-              id: 'note_2',
-              title: 'Ý tưởng tính năng AI Gusan',
-              content: 'Cho phép người dùng đính kèm tệp trực tiếp vào khung chat để tóm tắt, giải thích thuật ngữ và lập kế hoạch hành động.',
-              tags: ['AI', 'Ý tưởng'],
-              pinned: false,
-              starred: false,
-              trashed: false,
-              updatedAt: now - 12 * 3600000,
-              checklist: [],
-              table: [],
-              versions: [
-                { id: 'v1', time: now - 12 * 3600000, author: 'Bạn', content: 'Cho phép người dùng đính kèm tệp trực tiếp vào khung chat để tóm tắt, giải thích thuật ngữ và lập kế hoạch hành động.' }
-              ]
-            }
-          ],
-          tasks: [
-            { id: 'tsk_1', title: 'Kiểm tra tính toàn vẹn bản sao lưu tuần', desc: 'Xuất file JSON và kiểm tra checksum trước khi lưu trữ.', startDate: todayStr, dueDate: todayStr, priority: 'high', status: 'doing', linkedNoteId: 'note_1', linkedFileId: 'fil_spec', checklist: [{ id: 'tc1', text: 'Xuất JSON', done: true }, { id: 'tc2', text: 'Xác minh checksum', done: false }] },
-            { id: 'tsk_2', title: 'Cập nhật tài liệu hướng dẫn người dùng', desc: 'Bổ sung mục câu hỏi thường gặp về xác thực OTP.', startDate: todayStr, dueDate: tomorrowStr, priority: 'medium', status: 'todo', linkedNoteId: '', linkedFileId: '', checklist: [{ id: 'tc3', text: 'Viết FAQ OTP', done: false }] }
-          ],
-          events: [
-            { id: 'evt_1', title: 'Họp rà soát bảo mật v0.8', date: todayStr, time: '16:00', type: 'event', reminder: true },
-            { id: 'evt_2', title: 'Sao lưu định kỳ hệ thống', date: tomorrowStr, time: '09:00', type: 'reminder', reminder: true }
-          ],
+          files: [],
+          notes: [],
+          tasks: [],
+          events: [],
           aiChats: [
             {
               id: 'chat_1',
-              title: 'Tóm tắt dự án GusanPolo',
+              title: 'Hội thoại đầu tiên',
               messages: [
-                { role: 'assistant', text: 'Xin chào! Tôi là Trợ lý AI Gusan. Bạn có thể hỏi về tệp, ghi chú, công việc hoặc đính kèm tệp làm ngữ cảnh để tôi tóm tắt và lập kế hoạch.' }
+                { role: 'assistant', text: 'Xin chào! Tôi là Trợ lý AI Gusan. Bạn có thể hỏi bất kỳ điều gì hoặc đính kèm tệp từ Drive để tôi tóm tắt và lập kế hoạch.' }
               ]
             }
           ],
-          backups: [
-            { id: 'bk_1', time: now - day, size: 18450, checksum: 'GP-8F3A-91C2', status: 'success', itemsCount: 11 }
-          ],
-          notifications: [
-            { id: 'n1', category: 'security', title: 'Xác thực OTP đang bật', desc: 'Tài khoản của bạn được bảo vệ bởi mã xác minh OTP.', time: now - 3600000, read: false },
-            { id: 'n2', category: 'task', title: 'Nhiệm vụ sắp đến hạn', desc: 'Kiểm tra tính toàn vẹn bản sao lưu tuần đến hạn hôm nay.', time: now - 7200000, read: false },
-            { id: 'n3', category: 'sync', title: 'Đồng bộ hoàn tất', desc: 'Tất cả tệp và ghi chú đã được lưu an toàn.', time: now - day, read: true }
-          ],
-          activities: [
-            { id: 'a1', text: 'Đã cập nhật "Đặc tả kiến trúc v1.0.md"', time: now - 1800000 },
-            { id: 'a2', text: 'Đã chỉnh sửa ghi chú "Lộ trình phát triển GusanPolo"', time: now - 3600000 },
-            { id: 'a3', text: 'Đã tạo bản sao lưu định kỳ', time: now - day }
-          ]
+          backups: [],
+          notifications: [],
+          activities: []
         };
       }
 
@@ -625,7 +562,7 @@
         driveViewMode: 'grid',
         driveSort: 'name',
         driveTypeFilter: 'all',
-        activeNoteId: 'note_1',
+        activeNoteId: null,
         calendarMode: 'month', // 'day' | 'week' | 'month'
         calendarDate: new Date().toISOString().slice(0, 10),
         activeAiChatId: 'chat_1',
@@ -649,6 +586,27 @@
               parsed.cloud = parsed.cloud || {};
               if (!parsed.cloud.supabaseUrl) parsed.cloud.supabaseUrl = 'https://phsryajwbullafdpsbsw.supabase.co';
               if (!parsed.cloud.supabaseKey) parsed.cloud.supabaseKey = 'sb_publishable_3jvRdarRFTQ3AFvZNEWcew_7V14vGmi';
+              if (!parsed.seedCleanedV2) {
+                const seedFileIds = new Set(['fld_work','fld_docs','fld_design','fil_spec','fil_budget','fil_banner','fil_old']);
+                const seedNoteIds = new Set(['note_1','note_2']);
+                const seedTaskIds = new Set(['tsk_1','tsk_2']);
+                const seedEventIds = new Set(['evt_1','evt_2']);
+                const seedBkIds = new Set(['bk_1']);
+                const seedNotifIds = new Set(['n1','n2','n3']);
+                const seedActIds = new Set(['a1','a2','a3']);
+                parsed.files = (parsed.files || []).filter(f => !seedFileIds.has(f.id));
+                parsed.notes = (parsed.notes || []).filter(n => !seedNoteIds.has(n.id));
+                parsed.tasks = (parsed.tasks || []).filter(t => !seedTaskIds.has(t.id));
+                parsed.events = (parsed.events || []).filter(e => !seedEventIds.has(e.id));
+                parsed.backups = (parsed.backups || []).filter(b => !seedBkIds.has(b.id));
+                parsed.notifications = (parsed.notifications || []).filter(n => !seedNotifIds.has(n.id));
+                parsed.activities = (parsed.activities || []).filter(a => !seedActIds.has(a.id));
+                if (parsed.security) {
+                  parsed.security.sessions = (parsed.security.sessions || []).filter(s => s.id !== 's2');
+                  parsed.security.logs = (parsed.security.logs || []).filter(l => l.id !== 'l1' && l.id !== 'l2');
+                }
+                parsed.seedCleanedV2 = true;
+              }
               db = parsed;
               return;
             }
@@ -2022,11 +1980,10 @@
           <div class="max-w-4xl mx-auto space-y-5 fade-in">
             <h1 class="text-xl font-bold text-white">Trợ giúp & Thông tin phiên bản</h1>
             <div class="p-4 rounded-2xl bg-space-900/90 border border-slate-800 space-y-2 text-xs text-slate-300">
-              <p class="font-semibold text-sm text-white">Lộ trình phát triển GusanPolo</p>
-              <p>• <strong>v0.7:</strong> Quản lý dữ liệu, lịch sử phiên bản, thùng rác, bảo mật và ghi chú nâng cao.</p>
-              <p>• <strong>v0.8:</strong> Hoàn thiện bảo mật và quản lý thiết bị.</p>
-              <p>• <strong>v0.9:</strong> Đồng bộ đa thiết bị và chế độ ngoại tuyến.</p>
-              <p>• <strong>v1.0 (Hiện tại):</strong> Trợ lý AI Gusan, Quét OCR cục bộ, Đồng bộ ngoại tuyến và hệ sinh thái quản lý cá nhân thống nhất.</p>
+              <p class="font-semibold text-sm text-white">Phím tắt &amp; Mẹo sử dụng nhanh</p>
+              <p>• <strong>Ctrl + K:</strong> Mở bảng lệnh tìm kiếm nhanh tệp, ghi chú, nhiệm vụ ở mọi nơi.</p>
+              <p>• <strong>Pomodoro 🍅:</strong> Bấm vào biểu tượng cà chua trên thanh trên cùng hoặc trong từng Nhiệm vụ để đếm giờ tập trung.</p>
+              <p>• <strong>Trợ lý AI Gusan:</strong> Dùng nút Micro để nói Tiếng Việt hoặc xuất cuộc trò chuyện ra file Markdown / PDF.</p>
             </div>
             <div class="p-4 rounded-2xl bg-space-900/90 border border-slate-800 space-y-3">
               <h3 class="text-sm font-semibold text-white">Báo lỗi / Gửi phản hồi</h3>
