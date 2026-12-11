@@ -77,9 +77,20 @@
     @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
     .fade-in { animation: fadeIn 0.18s ease-out; }
     .drag-over { outline: 2px dashed #3b82f6; background-color: rgba(59, 130, 246, 0.12) !important; }
+    #printArea { display: none; }
+    @media print {
+      body { background: #ffffff !important; color: #0f172a !important; overflow: visible !important; height: auto !important; }
+      body > *:not(#printArea) { display: none !important; }
+      #printArea { display: block !important; padding: 24px; font-family: 'Inter', sans-serif; color: #0f172a; line-height: 1.6; }
+      #printArea h1 { font-size: 20px; font-weight: 700; margin-bottom: 8px; border-bottom: 1px solid #cbd5e1; padding-bottom: 8px; }
+      #printArea pre, #printArea .print-body { white-space: pre-wrap; font-family: inherit; font-size: 13px; }
+      #printArea table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }
+      #printArea th, #printArea td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+    }
   </style>
 </head>
 <body class="cosmic-bg text-slate-100 h-screen overflow-hidden select-none">
+  <div id="printArea"></div>
 
   <!-- Hidden File Inputs -->
   <input type="file" id="driveUploadInput" multiple class="hidden" />
@@ -329,7 +340,8 @@
       <!-- Global Search -->
       <div class="flex-1 max-w-xl relative">
         <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5 pointer-events-none"></i>
-        <input id="globalSearchInput" type="text" placeholder="Tìm kiếm tệp, ghi chú, nhiệm vụ..." class="w-full pl-10 pr-20 py-2 bg-space-850/90 dark:bg-space-850 bg-slate-100 border border-slate-700/70 dark:border-slate-700 border-slate-200 focus:border-blue-500 rounded-full text-xs sm:text-sm outline-none transition-all" />
+        <input id="globalSearchInput" type="text" placeholder="Tìm kiếm tệp, ghi chú, nhiệm vụ... (Ctrl+K)" class="w-full pl-10 pr-28 py-2 bg-space-850/90 dark:bg-space-850 bg-slate-100 border border-slate-700/70 dark:border-slate-700 border-slate-200 focus:border-blue-500 rounded-full text-xs sm:text-sm outline-none transition-all" />
+        <button id="openCmdPaletteBtn" class="absolute right-20 top-1.5 text-[10px] px-2 py-1 rounded-full bg-slate-800/80 text-slate-300 hover:text-white border border-slate-700 font-mono hidden md:inline" title="Mở bảng lệnh nhanh (Ctrl+K)">Ctrl+K</button>
         <button id="openSmartSearchBtn" class="absolute right-2 top-1.5 text-[11px] px-2.5 py-1 rounded-full bg-indigo-600/20 text-indigo-300 hover:bg-indigo-600/30 font-medium hidden sm:inline">
           Nâng cao
         </button>
@@ -337,6 +349,10 @@
 
       <!-- Right Toolbar -->
       <div class="flex items-center gap-1.5">
+        <button id="pomodoroTopBtn" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[11px] font-medium hover:bg-rose-500/25 transition-colors" title="Đồng hồ tập trung Pomodoro">
+          <span>🍅</span>
+          <span id="pomodoroTopLabel">25:00</span>
+        </button>
         <button id="installPwaBtn" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-600/20 border border-blue-500/40 text-blue-300 text-[11px] font-medium hover:bg-blue-600/30 transition-colors" title="Cài đặt GusanPolo như ứng dụng">
           <i data-lucide="download" class="w-3.5 h-3.5"></i>
           <span>Cài App</span>
@@ -694,6 +710,25 @@
         else html.classList.remove('dark');
         const fs = db.settings.fontSize;
         html.style.fontSize = fs === 'sm' ? '14px' : fs === 'lg' ? '17px' : '15.5px';
+        const customBg = db.settings && db.settings.bgColor ? db.settings.bgColor.trim() : '';
+        if (customBg) {
+          document.body.style.backgroundColor = customBg;
+          document.body.style.backgroundImage = 'radial-gradient(circle at 15% 20%, rgba(99, 102, 241, 0.14) 0%, transparent 42%), radial-gradient(circle at 85% 15%, rgba(59, 130, 246, 0.12) 0%, transparent 40%)';
+        } else {
+          document.body.style.backgroundColor = '';
+          document.body.style.backgroundImage = '';
+        }
+      }
+
+      function renderUserAvatarHtml(u) {
+        const user = u || db.user || {};
+        if (user.avatarData) {
+          return `<img src="${esc(user.avatarData)}" alt="Avatar" class="w-full h-full object-cover rounded-full" />`;
+        }
+        if (user.avatarEmoji) {
+          return `<span>${esc(user.avatarEmoji)}</span>`;
+        }
+        return esc(((user.name || 'GP').split(' ').map(w => w[0]).join('') || 'GP').slice(0, 2).toUpperCase());
       }
 
       // 1. SPLASH & AUTH FLOW
@@ -762,8 +797,12 @@
 
       // SHELL RENDERING
       function renderShell() {
-        const initials = ((db.user && db.user.name) || 'GP').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
-        document.getElementById('userAvatarBtn').textContent = initials;
+        const avBtn = document.getElementById('userAvatarBtn');
+        if (avBtn) {
+          avBtn.className = `w-8 h-8 rounded-full bg-gradient-to-br ${(db.user && db.user.avatarColor) || 'from-blue-500 to-purple-600'} text-white font-semibold text-xs flex items-center justify-center shadow-sm ml-1 overflow-hidden`;
+          avBtn.innerHTML = renderUserAvatarHtml(db.user);
+        }
+        updatePomodoroTopLabel();
 
         const unreadNotifs = db.notifications.filter(n => !n.read).length;
         document.getElementById('notifDot').classList.toggle('hidden', unreadNotifs === 0);
@@ -975,6 +1014,52 @@
                       </div>
                     `).join('') || '<p class="text-xs text-slate-500">Không có nhiệm vụ nào.</p>'}
                   </div>
+                </div>
+
+                <!-- Productivity Chart Widget -->
+                <div class="p-4 rounded-2xl bg-space-900/90 border border-slate-800 space-y-3">
+                  <div class="flex items-center justify-between">
+                    <h3 class="font-semibold text-sm text-white">Thống kê năng suất</h3>
+                    <span class="text-[11px] text-rose-300">🍅 ${db.settings.pomodoroSessions || 0} phiên tập trung</span>
+                  </div>
+                  ${(() => {
+                    const totalT = db.tasks.length || 1;
+                    const doneT = db.tasks.filter(t => t.status === 'done').length;
+                    const doingT = db.tasks.filter(t => t.status === 'doing').length;
+                    const todoT = db.tasks.filter(t => t.status === 'todo').length;
+                    const donePct = Math.round((doneT / totalT) * 100);
+                    const highCnt = db.tasks.filter(t => t.priority === 'high').length;
+                    const medCnt = db.tasks.filter(t => t.priority === 'medium').length;
+                    const lowCnt = db.tasks.filter(t => t.priority === 'low').length;
+                    const maxP = Math.max(1, highCnt, medCnt, lowCnt);
+                    return `
+                      <div class="flex items-center gap-4">
+                        <div class="relative w-16 h-16 shrink-0">
+                          <svg viewBox="0 0 36 36" class="w-16 h-16 -rotate-90">
+                            <circle cx="18" cy="18" r="15.5" fill="none" stroke="rgba(148,163,184,0.2)" stroke-width="3.5" />
+                            <circle cx="18" cy="18" r="15.5" fill="none" stroke="#3b82f6" stroke-width="3.5" stroke-dasharray="${donePct}, 100" stroke-linecap="round" />
+                          </svg>
+                          <span class="absolute inset-0 flex items-center justify-center text-xs font-bold text-white">${donePct}%</span>
+                        </div>
+                        <div class="flex-1 space-y-1.5 text-[11px]">
+                          <div class="flex justify-between text-slate-300"><span>Hoàn thành: <strong>${doneT}</strong></span><span>Đang làm: <strong>${doingT}</strong></span><span>Chờ: <strong>${todoT}</strong></span></div>
+                          <div class="space-y-1 pt-1">
+                            <div class="flex items-center gap-2"><span class="w-14 text-slate-400">Cao (${highCnt})</span><div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-rose-500" style="width:${Math.round((highCnt/maxP)*100)}%"></div></div></div>
+                            <div class="flex items-center gap-2"><span class="w-14 text-slate-400">Vừa (${medCnt})</span><div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-amber-500" style="width:${Math.round((medCnt/maxP)*100)}%"></div></div></div>
+                            <div class="flex items-center gap-2"><span class="w-14 text-slate-400">Thấp (${lowCnt})</span><div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-emerald-500" style="width:${Math.round((lowCnt/maxP)*100)}%"></div></div></div>
+                          </div>
+                        </div>
+                      </div>
+                    `;
+                  })()}
+                </div>
+
+                <!-- Quick Note Widget -->
+                <div class="p-4 rounded-2xl bg-space-900/90 border border-slate-800 space-y-2.5">
+                  <h3 class="font-semibold text-sm text-white flex items-center gap-1.5"><i data-lucide="zap" class="w-4 h-4 text-amber-400"></i> Ghi chú nhanh</h3>
+                  <input id="dashQuickNoteTitle" type="text" placeholder="Tiêu đề ngắn..." class="w-full px-3 py-1.5 bg-space-850 border border-slate-700 rounded-xl text-xs text-white outline-none" />
+                  <textarea id="dashQuickNoteBody" rows="2" placeholder="Viết nhanh ý tưởng để lưu ngay..." class="w-full px-3 py-1.5 bg-space-850 border border-slate-700 rounded-xl text-xs text-white outline-none resize-none"></textarea>
+                  <button id="dashQuickNoteSaveBtn" class="w-full py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium">Lưu nhanh vào Ghi chú</button>
                 </div>
 
                 <div class="p-4 rounded-2xl bg-space-900/90 border border-slate-800">
@@ -1245,6 +1330,8 @@
                   <div class="flex flex-wrap items-center gap-1.5">
                     <button id="notePinBtn" class="px-2.5 py-1 rounded-lg text-xs ${active.pinned ? 'bg-indigo-600/30 text-indigo-300' : 'bg-space-850 text-slate-300'}"><i data-lucide="pin" class="w-3.5 h-3.5 inline"></i> Ghim</button>
                     <button id="noteStarBtn" class="px-2.5 py-1 rounded-lg text-xs ${active.starred ? 'bg-amber-500/20 text-amber-300' : 'bg-space-850 text-slate-300'}"><i data-lucide="star" class="w-3.5 h-3.5 inline"></i> Yêu thích</button>
+                    <button id="noteExportMdBtn" class="px-2.5 py-1 rounded-lg text-xs bg-emerald-600/20 text-emerald-300 hover:bg-emerald-600/30" title="Tải về file Markdown">Xuất .md</button>
+                    <button id="noteExportPdfBtn" class="px-2.5 py-1 rounded-lg text-xs bg-purple-600/20 text-purple-300 hover:bg-purple-600/30" title="In hoặc lưu thành PDF">In / PDF</button>
                     <button id="noteSaveSnapshotBtn" class="px-2.5 py-1 rounded-lg text-xs bg-blue-600/20 text-blue-300 hover:bg-blue-600/30">Lưu phiên bản</button>
                     <button id="noteHistoryBtn" class="px-2.5 py-1 rounded-lg text-xs bg-space-850 text-slate-300 hover:text-white">Lịch sử (${(active.versions || []).length})</button>
                     <button id="noteTrashBtn" class="px-2.5 py-1 rounded-lg text-xs bg-red-500/15 text-red-400 hover:bg-red-500/25">Xóa</button>
@@ -1415,6 +1502,8 @@
                 <button id="aiWebSearchToggleBtn" class="px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-colors ${(db.settings.aiWebSearch !== false) ? 'bg-emerald-600/20 border border-emerald-500/40 text-emerald-300' : 'bg-space-850 border border-slate-700 text-slate-400'}" title="Bật/tắt tìm kiếm thông tin thực tế trên Google">
                   <i data-lucide="globe" class="w-3.5 h-3.5"></i> Tìm kiếm Web
                 </button>
+                <button id="aiExportMdBtn" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-xs text-emerald-300 hover:bg-emerald-600/30">Xuất .md</button>
+                <button id="aiExportPdfBtn" class="px-2.5 py-1.5 rounded-xl bg-blue-600/20 border border-blue-500/30 text-xs text-blue-300 hover:bg-blue-600/30">In / PDF</button>
                 <button id="aiPermsBtn" class="px-3 py-1.5 rounded-xl bg-space-850 border border-slate-700 text-xs text-slate-300 hover:text-white">Quyền AI</button>
                 <button id="newAiChatBtn" class="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium">+ Hội thoại</button>
               </div>
@@ -1441,7 +1530,10 @@
 
             <!-- Input -->
             <form id="aiChatForm" class="flex gap-2">
-              <input id="aiPromptInput" type="text" placeholder="Nhập câu hỏi cho Gusan..." class="flex-1 px-4 py-2.5 bg-space-850 border border-slate-700 focus:border-purple-500 rounded-xl text-sm text-white outline-none" />
+              <button type="button" id="aiVoiceBtn" class="px-3.5 py-2.5 bg-space-850 border border-slate-700 hover:border-purple-500 text-slate-300 hover:text-white rounded-xl flex items-center justify-center transition-colors" title="Nói tiếng Việt để nhập câu hỏi">
+                <i data-lucide="mic" class="w-4 h-4"></i>
+              </button>
+              <input id="aiPromptInput" type="text" placeholder="Nhập hoặc bấm Micro để nói câu hỏi cho Gusan..." class="flex-1 px-4 py-2.5 bg-space-850 border border-slate-700 focus:border-purple-500 rounded-xl text-sm text-white outline-none" />
               <button type="submit" class="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-purple-600 text-white text-sm font-medium rounded-xl">Gửi</button>
             </form>
           </div>
@@ -1473,6 +1565,7 @@
                         <p class="text-xs text-slate-400 mt-1">${esc(t.desc)}</p>
                       </div>
                       <div class="flex items-center gap-2">
+                        <button data-task-pomo="${t.id}" class="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 hover:bg-rose-500/25 text-xs font-medium" title="Bắt đầu đồng hồ Pomodoro 25 phút cho nhiệm vụ này">🍅 Tập trung</button>
                         <select data-task-status="${t.id}" class="bg-space-850 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white outline-none">
                           <option value="todo" ${t.status === 'todo' ? 'selected' : ''}>Cần làm</option>
                           <option value="doing" ${t.status === 'doing' ? 'selected' : ''}>Đang làm</option>
@@ -1654,17 +1747,34 @@
       // 18. ACCOUNT
       function renderAccount(main) {
         const u = db.user || { name: 'Bạn', email: '', createdAt: Date.now(), avatarColor: 'from-blue-500 to-purple-600' };
+        const avColors = ['from-blue-500 to-purple-600', 'from-emerald-500 to-teal-600', 'from-rose-500 to-orange-500', 'from-indigo-500 to-cyan-500', 'from-amber-500 to-pink-600'];
+        const avEmojis = ['', '🚀', '🦊', '🐱', '🌌', '🎧', '⚡'];
         main.innerHTML = `
           <div class="max-w-3xl mx-auto space-y-5 fade-in">
             <h1 class="text-xl font-bold text-white">Quản lý tài khoản</h1>
             <div class="p-5 rounded-2xl bg-space-900/90 border border-slate-800 space-y-4">
-              <div class="flex items-center gap-4">
-                <div class="w-14 h-14 rounded-2xl bg-gradient-to-br ${u.avatarColor} flex items-center justify-center text-white font-bold text-lg">
-                  ${esc((u.name || 'GP').slice(0, 2).toUpperCase())}
+              <div class="flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-4">
+                  <div class="w-16 h-16 rounded-full bg-gradient-to-br ${u.avatarColor || 'from-blue-500 to-purple-600'} flex items-center justify-center text-white font-bold text-xl overflow-hidden border-2 border-white/15">
+                    ${renderUserAvatarHtml(u)}
+                  </div>
+                  <div>
+                    <p class="font-semibold text-white">${esc(u.name)}</p>
+                    <p class="text-xs text-slate-400">${esc(u.email)} • Tham gia: ${fmtTime(u.createdAt)}</p>
+                  </div>
                 </div>
-                <div>
-                  <p class="font-semibold text-white">${esc(u.name)}</p>
-                  <p class="text-xs text-slate-400">${esc(u.email)} • Tham gia: ${fmtTime(u.createdAt)}</p>
+                <div class="flex flex-wrap gap-2">
+                  <input id="accAvatarFileInput" type="file" accept="image/*" class="hidden" />
+                  <button id="accUploadAvatarBtn" class="px-3 py-1.5 rounded-xl bg-blue-600/20 border border-blue-500/30 text-blue-300 hover:bg-blue-600/30 text-xs font-medium">Tải ảnh Avatar</button>
+                  ${u.avatarData ? `<button id="accResetAvatarBtn" class="px-3 py-1.5 rounded-xl bg-space-850 border border-slate-700 text-slate-300 text-xs">Xóa ảnh</button>` : ''}
+                </div>
+              </div>
+              <div class="space-y-2 pt-2 border-t border-slate-800/80">
+                <p class="text-xs text-slate-400">Hoặc chọn màu nền &amp; biểu tượng Avatar nhanh:</p>
+                <div class="flex flex-wrap items-center gap-2">
+                  ${avColors.map(c => `<button type="button" data-av-color="${c}" class="w-7 h-7 rounded-full bg-gradient-to-br ${c} border-2 ${u.avatarColor === c ? 'border-white scale-110' : 'border-transparent'} transition-transform"></button>`).join('')}
+                  <span class="mx-1 text-slate-600">|</span>
+                  ${avEmojis.map(em => `<button type="button" data-av-emoji="${em}" class="px-2.5 py-1 rounded-lg text-xs border ${(u.avatarEmoji || '') === em && !u.avatarData ? 'bg-blue-600/25 border-blue-500 text-white' : 'bg-space-850 border-slate-700 text-slate-300'}">${em || 'Chữ cái'}</button>`).join('')}
                 </div>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
@@ -1709,6 +1819,24 @@
                   <option value="dark" ${st.theme === 'dark' ? 'selected' : ''}>Dark Mode (Vũ trụ)</option>
                   <option value="light" ${st.theme === 'light' ? 'selected' : ''}>Light Mode</option>
                 </select>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-3 py-1">
+                <div>
+                  <span>Đổi màu nền web</span>
+                  <p class="text-[11px] text-slate-400">Chọn nhanh bảng màu hoặc tự chọn màu bất kỳ</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  ${[
+                    { name: 'Vũ trụ', hex: '#050811', theme: 'dark' },
+                    { name: 'Xanh đêm', hex: '#071529', theme: 'dark' },
+                    { name: 'Tím tinh vân', hex: '#140a26', theme: 'dark' },
+                    { name: 'Ngọc sâu', hex: '#051b18', theme: 'dark' },
+                    { name: 'Than tối', hex: '#131318', theme: 'dark' },
+                    { name: 'Sáng dịu', hex: '#eef2f7', theme: 'light' }
+                  ].map(p => `<button type="button" data-bg-preset="${p.hex}" data-bg-theme="${p.theme}" class="px-2 py-1 rounded-lg border text-[11px] flex items-center gap-1.5 ${(st.bgColor || '') === p.hex ? 'border-blue-400 bg-blue-500/20 text-white' : 'border-slate-700 bg-space-850 text-slate-300'}"><span class="w-3 h-3 rounded-full border border-white/30" style="background:${p.hex}"></span>${p.name}</button>`).join('')}
+                  <input id="setBgColorPicker" type="color" value="${esc(st.bgColor || (st.theme === 'light' ? '#f1f5f9' : '#050811'))}" class="w-8 h-7 rounded cursor-pointer bg-transparent border border-slate-700" title="Tự chọn màu nền" />
+                  <button type="button" id="resetBgColorBtn" class="px-2 py-1 rounded-lg bg-space-850 border border-slate-700 text-[11px] text-slate-300 hover:text-white">Mặc định</button>
+                </div>
               </div>
               <div class="flex items-center justify-between">
                 <span>Cỡ chữ</span>
@@ -3181,26 +3309,38 @@ ${contextStr || 'Chưa có tệp đính kèm.'}`;
             ...db.notes.map(n => ({ id: n.id, user_id: uidUser, kind: 'note', payload: n })),
             ...db.tasks.map(t => ({ id: t.id, user_id: uidUser, kind: 'task', payload: t }))
           ];
-          if (db.cloud && db.cloud.geminiKey && db.cloud.geminiKey.trim()) {
-            rows.push({
-              id: `prefs_${uidUser}`,
-              user_id: uidUser,
-              kind: 'prefs',
-              payload: { geminiKey: db.cloud.geminiKey.trim() }
-            });
-          }
+          rows.push({
+            id: `prefs_${uidUser}`,
+            user_id: uidUser,
+            kind: 'prefs',
+            payload: {
+              geminiKey: (db.cloud && db.cloud.geminiKey) ? db.cloud.geminiKey.trim() : '',
+              bgColor: db.settings.bgColor || '',
+              theme: db.settings.theme || 'dark',
+              avatarData: db.user?.avatarData || '',
+              avatarColor: db.user?.avatarColor || 'from-blue-500 to-purple-600',
+              avatarEmoji: db.user?.avatarEmoji || '',
+              pomodoroSessions: db.settings.pomodoroSessions || 0
+            }
+          });
           if (rows.length) await client.from('gp_items').upsert(rows);
           const { data: remote } = await client.from('gp_items').select('*').eq('user_id', uidUser);
           if (remote && remote.length) {
             const rFiles = remote.filter(r => r.kind === 'file').map(r => r.payload);
             const rNotes = remote.filter(r => r.kind === 'note').map(r => r.payload);
             const rTasks = remote.filter(r => r.kind === 'task').map(r => r.payload);
-            const rPrefs = remote.find(r => r.kind === 'prefs' && r.payload && r.payload.geminiKey);
+            const rPrefs = remote.find(r => r.kind === 'prefs' && r.payload);
             if (rFiles.length) db.files = rFiles;
             if (rNotes.length) db.notes = rNotes;
             if (rTasks.length) db.tasks = rTasks;
-            if (rPrefs && (!db.cloud.geminiKey || !db.cloud.geminiKey.trim())) {
-              db.cloud.geminiKey = rPrefs.payload.geminiKey;
+            if (rPrefs && rPrefs.payload) {
+              if (rPrefs.payload.geminiKey && (!db.cloud.geminiKey || !db.cloud.geminiKey.trim())) db.cloud.geminiKey = rPrefs.payload.geminiKey;
+              if (rPrefs.payload.bgColor !== undefined && !db.settings.bgColor) db.settings.bgColor = rPrefs.payload.bgColor;
+              if (rPrefs.payload.avatarData && !db.user.avatarData) db.user.avatarData = rPrefs.payload.avatarData;
+              if (rPrefs.payload.avatarColor && !db.user.avatarColor) db.user.avatarColor = rPrefs.payload.avatarColor;
+              if (rPrefs.payload.avatarEmoji && !db.user.avatarEmoji) db.user.avatarEmoji = rPrefs.payload.avatarEmoji;
+              if (rPrefs.payload.pomodoroSessions) db.settings.pomodoroSessions = Math.max(db.settings.pomodoroSessions || 0, rPrefs.payload.pomodoroSessions);
+              applyThemeAndPrefs();
             }
             saveDB();
             renderShell();
@@ -3323,6 +3463,372 @@ ${contextStr || 'Chưa có tệp đính kèm.'}`;
             </div>
           `);
           document.getElementById('mC').onclick = closeModal;
+        }
+      });
+
+      // ===== EXTRA FEATURES: POMODORO, CTRL+K, VOICE AI, EXPORT MD/PDF, AVATAR, BG COLOR =====
+      const pomoState = { mode: 'work', seconds: 25 * 60, running: false, interval: null, taskId: null };
+      function fmtClock(sec) {
+        const m = String(Math.floor(sec / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return `${m}:${s}`;
+      }
+      function updatePomodoroTopLabel() {
+        const el = document.getElementById('pomodoroTopLabel');
+        if (el) el.textContent = fmtClock(pomoState.seconds);
+        const modalTime = document.getElementById('pomoModalClock');
+        if (modalTime) modalTime.textContent = fmtClock(pomoState.seconds);
+      }
+      function playPomoChime() {
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          [523.25, 659.25, 783.99].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.12, ctx.currentTime + idx * 0.14);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.45);
+            osc.connect(gain); gain.connect(ctx.destination);
+            osc.start(ctx.currentTime + idx * 0.14);
+            osc.stop(ctx.currentTime + idx * 0.14 + 0.46);
+          });
+        } catch {}
+      }
+      function togglePomodoroRun(forceStart = false) {
+        if (pomoState.running && !forceStart) {
+          clearInterval(pomoState.interval);
+          pomoState.running = false;
+        } else {
+          if (pomoState.interval) clearInterval(pomoState.interval);
+          pomoState.running = true;
+          pomoState.interval = setInterval(() => {
+            pomoState.seconds--;
+            if (pomoState.seconds <= 0) {
+              clearInterval(pomoState.interval);
+              pomoState.running = false;
+              playPomoChime();
+              if (pomoState.mode === 'work') {
+                db.settings.pomodoroSessions = (db.settings.pomodoroSessions || 0) + 1;
+                saveDB();
+                toast('Hoàn thành 1 phiên tập trung Pomodoro! Nghỉ ngơi 5 phút nhé.', 'success');
+              } else {
+                toast('Hết giờ nghỉ! Sẵn sàng quay lại làm việc.', 'info');
+              }
+              pomoState.seconds = pomoState.mode === 'work' ? 25 * 60 : pomoState.mode === 'short' ? 5 * 60 : 15 * 60;
+              if (ui.view === 'dashboard') renderShell();
+            }
+            updatePomodoroTopLabel();
+          }, 1000);
+        }
+        updatePomodoroTopLabel();
+      }
+      function openPomodoroModal(taskId = null) {
+        if (taskId) pomoState.taskId = taskId;
+        const linkedTask = db.tasks.find(t => t.id === pomoState.taskId);
+        openModal(`
+          <div class="p-5 space-y-4 text-center text-xs">
+            <div class="flex items-center justify-between">
+              <h3 class="font-semibold text-sm text-white">🍅 Đồng hồ tập trung Pomodoro</h3>
+              <button id="mC" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="flex justify-center gap-2">
+              <button data-pomo-mode="work" class="px-3 py-1.5 rounded-xl ${pomoState.mode === 'work' ? 'bg-rose-600 text-white' : 'bg-space-850 text-slate-300'}">Tập trung 25p</button>
+              <button data-pomo-mode="short" class="px-3 py-1.5 rounded-xl ${pomoState.mode === 'short' ? 'bg-emerald-600 text-white' : 'bg-space-850 text-slate-300'}">Nghỉ ngắn 5p</button>
+              <button data-pomo-mode="long" class="px-3 py-1.5 rounded-xl ${pomoState.mode === 'long' ? 'bg-blue-600 text-white' : 'bg-space-850 text-slate-300'}">Nghỉ dài 15p</button>
+            </div>
+            <div id="pomoModalClock" class="text-5xl font-bold tracking-wider text-white py-3 font-mono">${fmtClock(pomoState.seconds)}</div>
+            <div class="text-left">
+              <label class="text-slate-400">Gắn với nhiệm vụ:</label>
+              <select id="pomoTaskSelect" class="w-full mt-1 px-3 py-2 bg-space-850 border border-slate-700 rounded-xl text-white outline-none">
+                <option value="">-- Tập trung tự do --</option>
+                ${db.tasks.filter(t => t.status !== 'done').map(t => `<option value="${t.id}" ${pomoState.taskId === t.id ? 'selected' : ''}>${esc(t.title)}</option>`).join('')}
+              </select>
+            </div>
+            ${linkedTask ? `<p class="text-[11px] text-indigo-300">Đang tập trung: <strong>${esc(linkedTask.title)}</strong></p>` : ''}
+            <div class="flex justify-center gap-2 pt-1">
+              <button id="pomoToggleBtn" class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold">${pomoState.running ? 'Tạm dừng' : 'Bắt đầu'}</button>
+              <button id="pomoResetBtn" class="px-4 py-2 rounded-xl bg-space-850 border border-slate-700 text-slate-300">Đặt lại</button>
+            </div>
+            <p class="text-[11px] text-slate-400">Tổng số phiên đã hoàn thành: <strong class="text-white">${db.settings.pomodoroSessions || 0}</strong></p>
+          </div>
+        `);
+        document.getElementById('mC').onclick = closeModal;
+        document.querySelectorAll('[data-pomo-mode]').forEach(btn => {
+          btn.onclick = () => {
+            if (pomoState.interval) clearInterval(pomoState.interval);
+            pomoState.running = false;
+            pomoState.mode = btn.dataset.pomoMode;
+            pomoState.seconds = pomoState.mode === 'work' ? 25 * 60 : pomoState.mode === 'short' ? 5 * 60 : 15 * 60;
+            openPomodoroModal(pomoState.taskId);
+          };
+        });
+        document.getElementById('pomoTaskSelect').onchange = (ev) => { pomoState.taskId = ev.target.value || null; };
+        document.getElementById('pomoToggleBtn').onclick = () => {
+          togglePomodoroRun();
+          document.getElementById('pomoToggleBtn').textContent = pomoState.running ? 'Tạm dừng' : 'Bắt đầu';
+        };
+        document.getElementById('pomoResetBtn').onclick = () => {
+          if (pomoState.interval) clearInterval(pomoState.interval);
+          pomoState.running = false;
+          pomoState.seconds = pomoState.mode === 'work' ? 25 * 60 : pomoState.mode === 'short' ? 5 * 60 : 15 * 60;
+          openPomodoroModal(pomoState.taskId);
+        };
+      }
+
+      function openCommandPalette() {
+        const renderCmdResults = (q) => {
+          const term = (q || '').toLowerCase().trim();
+          const actions = [
+            { kind: 'action', id: 'new-note', label: 'Tạo Ghi chú mới', sub: 'Lệnh nhanh', icon: 'notebook-pen' },
+            { kind: 'action', id: 'new-task', label: 'Mở Quản lý công việc', sub: 'Lệnh nhanh', icon: 'check-square' },
+            { kind: 'action', id: 'pomo', label: 'Mở Đồng hồ Pomodoro (25p)', sub: 'Tập trung', icon: 'clock' },
+            { kind: 'action', id: 'ai', label: 'Hỏi Trợ lý AI Gusan', sub: 'AI', icon: 'sparkles' },
+            { kind: 'action', id: 'settings', label: 'Cài đặt & Đổi màu nền web', sub: 'Hệ thống', icon: 'settings' },
+            { kind: 'action', id: 'account', label: 'Tài khoản & Đổi Avatar', sub: 'Cá nhân', icon: 'user' }
+          ];
+          const items = [
+            ...actions,
+            ...db.files.filter(f => !f.trashed).map(f => ({ kind: 'file', id: f.id, label: f.name, sub: f.type === 'folder' ? 'Thư mục Drive' : 'Tệp Drive', icon: 'file-text' })),
+            ...db.notes.filter(n => !n.trashed).map(n => ({ kind: 'note', id: n.id, label: n.title, sub: 'Ghi chú', icon: 'file-edit' })),
+            ...db.tasks.map(t => ({ kind: 'task', id: t.id, label: t.title, sub: 'Nhiệm vụ', icon: 'check-circle' }))
+          ].filter(x => !term || x.label.toLowerCase().includes(term) || x.sub.toLowerCase().includes(term)).slice(0, 10);
+
+          const box = document.getElementById('cmdResultsBox');
+          if (!box) return;
+          box.innerHTML = items.map(x => `
+            <button data-cmd-kind="${x.kind}" data-cmd-id="${x.id}" class="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-blue-600/20 text-left transition-colors">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <i data-lucide="${x.icon}" class="w-4 h-4 text-blue-400 shrink-0"></i>
+                <span class="text-xs text-white truncate">${esc(x.label)}</span>
+              </div>
+              <span class="text-[10px] text-slate-400 shrink-0 ml-2">${esc(x.sub)}</span>
+            </button>
+          `).join('') || '<p class="text-xs text-slate-500 text-center py-4">Không tìm thấy kết quả phù hợp.</p>';
+          if (window.lucide) lucide.createIcons();
+        };
+
+        openModal(`
+          <div class="p-4 space-y-3">
+            <div class="flex items-center gap-2 border-b border-slate-800 pb-2.5">
+              <i data-lucide="search" class="w-4 h-4 text-blue-400"></i>
+              <input id="cmdSearchInput" type="text" placeholder="Gõ tên tệp, ghi chú, nhiệm vụ hoặc lệnh nhanh..." class="flex-1 bg-transparent text-sm text-white outline-none" autofocus />
+              <button id="mC" class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-400">ESC</button>
+            </div>
+            <div id="cmdResultsBox" class="max-h-72 overflow-y-auto space-y-1 scrollbar-thin"></div>
+          </div>
+        `);
+        document.getElementById('mC').onclick = closeModal;
+        const inp = document.getElementById('cmdSearchInput');
+        renderCmdResults('');
+        setTimeout(() => inp && inp.focus(), 30);
+        inp.oninput = () => renderCmdResults(inp.value);
+        document.getElementById('cmdResultsBox').onclick = (ev) => {
+          const btn = ev.target.closest('[data-cmd-kind]');
+          if (!btn) return;
+          const { cmdKind, cmdId } = btn.dataset;
+          closeModal();
+          if (cmdKind === 'file') { ui.view = 'drive'; renderShell(); }
+          else if (cmdKind === 'note') { ui.activeNoteId = cmdId; ui.view = 'notes'; renderShell(); }
+          else if (cmdKind === 'task') { ui.view = 'tasks'; renderShell(); }
+          else if (cmdId === 'new-note') { ui.view = 'notes'; renderShell(); document.getElementById('createNoteBtn')?.click(); }
+          else if (cmdId === 'new-task') { ui.view = 'tasks'; renderShell(); }
+          else if (cmdId === 'pomo') { openPomodoroModal(); }
+          else if (cmdId === 'ai') { ui.view = 'ai'; renderShell(); }
+          else if (cmdId === 'settings') { ui.view = 'settings'; renderShell(); }
+          else if (cmdId === 'account') { ui.view = 'account'; renderShell(); }
+        };
+      }
+
+      function downloadTextFile(filename, content, mime = 'text/markdown;charset=utf-8') {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function printCleanHtml(title, bodyHtml) {
+        const pa = document.getElementById('printArea');
+        if (!pa) return;
+        pa.innerHTML = `<h1>${esc(title)}</h1><div class="print-body">${bodyHtml}</div>`;
+        window.print();
+      }
+
+      document.getElementById('openCmdPaletteBtn')?.addEventListener('click', openCommandPalette);
+      document.getElementById('pomodoroTopBtn')?.addEventListener('click', () => openPomodoroModal());
+      document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          openCommandPalette();
+        }
+      });
+
+      // Delegated clicks for new features (Quick Note, Export MD/PDF, Voice AI, Pomodoro Task, Avatar, BgColor)
+      let activeRecognition = null;
+      document.getElementById('mainContent').addEventListener('click', (e) => {
+        if (e.target.closest('#dashQuickNoteSaveBtn')) {
+          const t = (document.getElementById('dashQuickNoteTitle')?.value || '').trim() || 'Ghi chú nhanh';
+          const b = (document.getElementById('dashQuickNoteBody')?.value || '').trim();
+          if (!b) { toast('Hãy nhập nội dung ghi chú nhanh trước nhé.', 'error'); return; }
+          const n = { id: uid('note'), title: t, content: b, tags: ['nhanh'], pinned: false, starred: false, trashed: false, updatedAt: Date.now(), checklist: [], table: [], versions: [] };
+          db.notes.unshift(n);
+          ui.activeNoteId = n.id;
+          saveDB(); renderShell();
+          toast('Đã lưu vào mục Ghi chú!', 'success');
+          return;
+        }
+        if (e.target.closest('#noteExportMdBtn')) {
+          const n = db.notes.find(x => x.id === ui.activeNoteId);
+          if (!n) return;
+          let md = `# ${n.title}\n\n${n.content || ''}\n`;
+          if (n.checklist && n.checklist.length) {
+            md += `\n## Checklist\n` + n.checklist.map(c => `- [${c.done ? 'x' : ' '}] ${c.text}`).join('\n') + '\n';
+          }
+          if (n.table && n.table.length) {
+            md += `\n## Bảng biểu\n` + n.table.map((r, i) => `| ${r.join(' | ')} |` + (i === 0 ? `\n| ${r.map(() => '---').join(' | ')} |` : '')).join('\n') + '\n';
+          }
+          downloadTextFile(`${(n.title || 'ghi-chu').replace(/[^a-zA-Z0-9_\u00C0-\u024F-]+/g, '_')}.md`, md);
+          toast('Đã tải xuống file Markdown (.md)', 'success');
+          return;
+        }
+        if (e.target.closest('#noteExportPdfBtn')) {
+          const n = db.notes.find(x => x.id === ui.activeNoteId);
+          if (!n) return;
+          let html = `<p>${esc(n.content || '')}</p>`;
+          if (n.checklist && n.checklist.length) {
+            html += `<ul>` + n.checklist.map(c => `<li>${c.done ? '☑' : '☐'} ${esc(c.text)}</li>`).join('') + `</ul>`;
+          }
+          if (n.table && n.table.length) {
+            html += `<table>` + n.table.map((r, i) => `<tr>${r.map(c => i === 0 ? `<th>${esc(c)}</th>` : `<td>${esc(c)}</td>`).join('')}</tr>`).join('') + `</table>`;
+          }
+          printCleanHtml(n.title || 'Ghi chú GusanPolo', html);
+          return;
+        }
+        if (e.target.closest('#aiExportMdBtn')) {
+          const chat = db.aiChats.find(c => c.id === ui.activeAiChatId) || db.aiChats[0];
+          if (!chat) return;
+          const md = `# Cuộc trò chuyện AI Gusan\n\n` + chat.messages.map(m => `### ${m.role === 'user' ? 'Bạn' : 'AI Gusan'}\n${m.text}\n`).join('\n');
+          downloadTextFile(`AI_Gusan_${new Date().toISOString().slice(0,10)}.md`, md);
+          toast('Đã xuất hội thoại AI ra file .md', 'success');
+          return;
+        }
+        if (e.target.closest('#aiExportPdfBtn')) {
+          const chat = db.aiChats.find(c => c.id === ui.activeAiChatId) || db.aiChats[0];
+          if (!chat) return;
+          const html = chat.messages.map(m => `<p><strong>${m.role === 'user' ? 'Bạn' : 'AI Gusan'}:</strong><br/>${esc(m.text)}</p><hr style="margin:10px 0;border-color:#e2e8f0;"/>`).join('');
+          printCleanHtml('Hội thoại Trợ lý AI Gusan', html);
+          return;
+        }
+        if (e.target.closest('#aiVoiceBtn')) {
+          const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          const micBtn = document.getElementById('aiVoiceBtn');
+          if (!SR) { toast('Trình duyệt hiện tại chưa hỗ trợ nhập giọng nói (hãy dùng Chrome/Edge).', 'error'); return; }
+          if (activeRecognition) {
+            try { activeRecognition.stop(); } catch {}
+            activeRecognition = null;
+            micBtn?.classList.remove('bg-rose-600/30', 'border-rose-500', 'text-rose-300', 'animate-pulse');
+            return;
+          }
+          const rec = new SR();
+          rec.lang = 'vi-VN';
+          rec.interimResults = true;
+          activeRecognition = rec;
+          micBtn?.classList.add('bg-rose-600/30', 'border-rose-500', 'text-rose-300', 'animate-pulse');
+          toast('Đang nghe giọng nói Tiếng Việt...', 'info');
+          rec.onresult = (ev) => {
+            const transcript = Array.from(ev.results).map(r => r[0].transcript).join('');
+            const inp = document.getElementById('aiPromptInput');
+            if (inp) inp.value = transcript;
+          };
+          rec.onerror = () => {
+            activeRecognition = null;
+            micBtn?.classList.remove('bg-rose-600/30', 'border-rose-500', 'text-rose-300', 'animate-pulse');
+            toast('Không nhận được giọng nói, hãy kiểm tra quyền Micro.', 'error');
+          };
+          rec.onend = () => {
+            activeRecognition = null;
+            micBtn?.classList.remove('bg-rose-600/30', 'border-rose-500', 'text-rose-300', 'animate-pulse');
+          };
+          rec.start();
+          return;
+        }
+        const taskPomo = e.target.closest('[data-task-pomo]');
+        if (taskPomo) {
+          openPomodoroModal(taskPomo.dataset.taskPomo);
+          return;
+        }
+        if (e.target.closest('#accUploadAvatarBtn')) {
+          document.getElementById('accAvatarFileInput')?.click();
+          return;
+        }
+        if (e.target.closest('#accResetAvatarBtn')) {
+          db.user.avatarData = '';
+          saveDB(); renderShell();
+          toast('Đã xóa ảnh đại diện', 'info');
+          return;
+        }
+        const avCol = e.target.closest('[data-av-color]');
+        if (avCol) {
+          db.user.avatarColor = avCol.dataset.avColor;
+          saveDB(); renderShell();
+          return;
+        }
+        const avEm = e.target.closest('[data-av-emoji]');
+        if (avEm) {
+          db.user.avatarData = '';
+          db.user.avatarEmoji = avEm.dataset.avEmoji;
+          saveDB(); renderShell();
+          return;
+        }
+        const bgPre = e.target.closest('[data-bg-preset]');
+        if (bgPre) {
+          db.settings.bgColor = bgPre.dataset.bgPreset;
+          db.settings.theme = bgPre.dataset.bgTheme || 'dark';
+          saveDB(); applyThemeAndPrefs(); renderShell();
+          toast('Đã đổi màu nền web!', 'success');
+          return;
+        }
+        if (e.target.closest('#resetBgColorBtn')) {
+          db.settings.bgColor = '';
+          db.settings.theme = 'dark';
+          saveDB(); applyThemeAndPrefs(); renderShell();
+          toast('Đã khôi phục màu nền mặc định', 'info');
+          return;
+        }
+      });
+
+      document.getElementById('mainContent').addEventListener('input', (e) => {
+        if (e.target.id === 'setBgColorPicker') {
+          db.settings.bgColor = e.target.value;
+          saveDB(); applyThemeAndPrefs();
+        }
+      });
+
+      document.getElementById('mainContent').addEventListener('change', (e) => {
+        if (e.target.id === 'accAvatarFileInput') {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+              const canvas = document.createElement('canvas');
+              const size = 160;
+              canvas.width = size; canvas.height = size;
+              const ctx = canvas.getContext('2d');
+              const minSide = Math.min(img.width, img.height);
+              const sx = (img.width - minSide) / 2;
+              const sy = (img.height - minSide) / 2;
+              ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+              db.user.avatarData = canvas.toDataURL('image/jpeg', 0.82);
+              saveDB(); renderShell();
+              toast('Đã cập nhật ảnh đại diện mới!', 'success');
+            };
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
         }
       });
 
