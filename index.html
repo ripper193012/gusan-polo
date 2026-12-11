@@ -1233,6 +1233,17 @@
         `;
       }
 
+      function getSmartSearchHistoryHtml() {
+        if (!db || !db.searchHistory || !db.searchHistory.length) return '';
+        return `
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-slate-400">Tìm kiếm gần đây:</span>
+            ${db.searchHistory.map(h => `<button type="button" data-sh-query="${esc(h)}" class="px-2.5 py-1 rounded-full bg-space-850 hover:bg-blue-600/20 border border-slate-700 text-slate-200 transition-colors">${esc(h)}</button>`).join('')}
+            <button type="button" id="clearSearchHistoryBtn" class="text-[11px] text-rose-400 hover:underline ml-1">Xóa lịch sử</button>
+          </div>
+        `;
+      }
+
       function renderSmartSearch(main) {
         const f = ui.searchFilters;
         main.innerHTML = `
@@ -1257,13 +1268,7 @@
               <input id="ssDate" type="date" value="${esc(f.dateFrom)}" class="px-3 py-2 bg-space-850 border border-slate-700 rounded-xl text-xs text-white outline-none" />
             </div>
 
-            ${(db.searchHistory && db.searchHistory.length) ? `
-              <div class="flex flex-wrap items-center gap-2 text-xs">
-                <span class="text-slate-400">Tìm kiếm gần đây:</span>
-                ${db.searchHistory.map(h => `<button type="button" data-sh-query="${esc(h)}" class="px-2.5 py-1 rounded-full bg-space-850 hover:bg-blue-600/20 border border-slate-700 text-slate-200 transition-colors">${esc(h)}</button>`).join('')}
-                <button type="button" id="clearSearchHistoryBtn" class="text-[11px] text-rose-400 hover:underline ml-1">Xóa lịch sử</button>
-              </div>
-            ` : ''}
+            <div id="ssHistoryContainer">${getSmartSearchHistoryHtml()}</div>
 
             <div id="ssResultsContainer" class="space-y-3">
               ${getSmartSearchResultsHtml()}
@@ -2889,7 +2894,7 @@
         });
 
         main.addEventListener('input', (e) => {
-          if (e.target.id === 'ssQuery') { ui.searchFilters.query = e.target.value; const r = document.getElementById('ssResultsContainer'); if (r) r.innerHTML = getSmartSearchResultsHtml(); }
+          if (e.target.id === 'ssQuery') { ui.searchFilters.query = e.target.value; const r = document.getElementById('ssResultsContainer'); if (r) r.innerHTML = getSmartSearchResultsHtml(); clearTimeout(ssDebounceTimer); const valSnap = e.target.value; ssDebounceTimer = setTimeout(() => recordSearchHistory(valSnap), 1100); }
           else if (e.target.id === 'ssTag') { ui.searchFilters.tag = e.target.value; const r = document.getElementById('ssResultsContainer'); if (r) r.innerHTML = getSmartSearchResultsHtml(); }
           else if (e.target.id === 'ssDate') { ui.searchFilters.dateFrom = e.target.value; const r = document.getElementById('ssResultsContainer'); if (r) r.innerHTML = getSmartSearchResultsHtml(); }
           else if (e.target.id === 'ssType') { ui.searchFilters.type = e.target.value; const r = document.getElementById('ssResultsContainer'); if (r) r.innerHTML = getSmartSearchResultsHtml(); }
@@ -3646,6 +3651,7 @@ ${contextStr || 'Chưa có tệp đính kèm.'}`;
         document.getElementById('cmdResultsBox').onclick = (ev) => {
           const btn = ev.target.closest('[data-cmd-kind]');
           if (!btn) return;
+          if (inp && inp.value.trim().length >= 2) recordSearchHistory(inp.value);
           const { cmdKind, cmdId } = btn.dataset;
           closeModal();
           if (cmdKind === 'file') { ui.view = 'drive'; renderShell(); }
@@ -3856,7 +3862,16 @@ ${contextStr || 'Chưa có tệp đính kèm.'}`;
         if (term.length < 2) return;
         db.searchHistory = [term, ...(db.searchHistory || []).filter(x => x.toLowerCase() !== term.toLowerCase())].slice(0, 12);
         saveDB();
+        const hc = document.getElementById('ssHistoryContainer');
+        if (hc) hc.innerHTML = getSmartSearchHistoryHtml();
       }
+      let ssDebounceTimer = null;
+      document.getElementById('mainContent').addEventListener('keydown', (e) => {
+        if (e.target && e.target.id === 'ssQuery' && e.key === 'Enter') {
+          e.preventDefault();
+          recordSearchHistory(e.target.value);
+        }
+      });
 
       function checkScheduleAndTrashReminders() {
         if (!db || !db.session || !db.session.loggedIn) return;
