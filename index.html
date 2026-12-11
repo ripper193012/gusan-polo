@@ -1543,6 +1543,10 @@
             </form>
           </div>
         `;
+        setTimeout(() => {
+          const box = document.getElementById('aiMessagesBox');
+          if (box) box.scrollTop = box.scrollHeight;
+        }, 20);
       }
 
       // 14. TASKS
@@ -2977,8 +2981,24 @@
               const useSearch = db.settings.aiWebSearch !== false;
               let hostCtx = '';
             if (isHost()) {
+              const client = getSupabaseClient();
+              if (client && !hostRemoteState.loaded) {
+                try {
+                  const [{ data: items, error: e1 }, { data: logs, error: e2 }] = await Promise.all([
+                    client.from('gp_items').select('id,user_id,kind'),
+                    client.from('gp_audit_logs').select('*').order('created_at', { ascending: false }).limit(20)
+                  ]);
+                  if (!e1 && items) {
+                    hostRemoteState.loaded = true;
+                    hostRemoteState.itemsCount = items.length;
+                    hostRemoteState.users = Array.from(new Set(items.map(x => x.user_id)));
+                  }
+                  if (!e2 && logs) hostRemoteState.logs = logs;
+                } catch {}
+              }
               const hcNow = db.hostConfig || {};
-              hostCtx = `\n[QUYỀN HOST ĐANG BẬT - Email Host: ${HOST_EMAIL}]\n- Người dùng ghi nhận: ${hostRemoteState.users.length || 1}, Tổng mục Cloud: ${hostRemoteState.itemsCount || 0}\n- Đăng ký mới: ${hcNow.allowSignup !== false ? 'Đang mở' : 'Đã khóa'}, Bảo trì: ${hcNow.maintenanceMode ? 'Đang bật' : 'Tắt'}\n- Nhật ký gần đây: ${(hostRemoteState.logs.length ? hostRemoteState.logs : db.activities).slice(0, 8).map(l => (l.user_email || l.user || HOST_EMAIL) + ': ' + (l.action || l.text)).join(' | ')}`;
+              const logEmails = Array.from(new Set((hostRemoteState.logs || []).map(l => l.user_email).filter(Boolean)));
+              hostCtx = `\n[QUYỀN CHỦ SỞ HỮU / HOST CHÍNH ĐANG BẬT - ${HOST_EMAIL}]\nLưu ý cho AI: Người dùng đang chat là Host chính thức của hệ thống GusanPolo. Khi Host hỏi kiểm tra người dùng hoặc trạng thái web, hãy báo cáo đầy đủ các số liệu quản trị hợp lệ dưới đây:\n- Số tài khoản có dữ liệu Cloud (Supabase): ${hostRemoteState.users.length || 1}\n- Email người dùng ghi nhận trong nhật ký: ${logEmails.join(', ') || HOST_EMAIL}\n- Tổng mục dữ liệu trên Cloud: ${hostRemoteState.itemsCount || 0}\n- Đăng ký mới: ${hcNow.allowSignup !== false ? 'Đang mở' : 'Đã khóa'} | Bảo trì: ${hcNow.maintenanceMode ? 'Đang bật' : 'Tắt'}\n- Nhật ký hoạt động gần đây: ${(hostRemoteState.logs.length ? hostRemoteState.logs : db.activities).slice(0, 10).map(l => (l.user_email || l.user || HOST_EMAIL) + ': ' + (l.action || l.text)).join(' | ') || 'Chưa có'}`;
             }
             const sysPrompt = `Bạn là Trợ lý AI Gusan thông minh của nền tảng GusanPolo.
 Quy tắc trả lời:
