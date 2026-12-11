@@ -669,7 +669,18 @@
         const fs = db.settings.fontSize;
         html.style.fontSize = fs === 'sm' ? '14px' : fs === 'lg' ? '17px' : '15.5px';
         const customBg = db.settings && db.settings.bgColor ? db.settings.bgColor.trim() : '';
-        if (customBg) {
+        const customBg2 = db.settings && db.settings.bgColor2 ? db.settings.bgColor2.trim() : '';
+        const gradDir = (db.settings && db.settings.bgGradDir) || '135deg';
+        if (customBg && customBg2 && gradDir !== 'solid') {
+          document.body.style.backgroundColor = customBg;
+          if (gradDir === 'radial') {
+            document.body.style.backgroundImage = `radial-gradient(circle at 20% 20%, ${customBg2} 0%, ${customBg} 75%)`;
+          } else if (gradDir === 'rainbow') {
+            document.body.style.backgroundImage = `linear-gradient(135deg, ${customBg} 0%, #1e1b4b 35%, ${customBg2} 70%, #0f172a 100%)`;
+          } else {
+            document.body.style.backgroundImage = `linear-gradient(${gradDir}, ${customBg} 0%, ${customBg2} 100%)`;
+          }
+        } else if (customBg) {
           document.body.style.backgroundColor = customBg;
           document.body.style.backgroundImage = 'radial-gradient(circle at 15% 20%, rgba(99, 102, 241, 0.14) 0%, transparent 42%), radial-gradient(circle at 85% 15%, rgba(59, 130, 246, 0.12) 0%, transparent 40%)';
         } else {
@@ -1221,6 +1232,14 @@
               <input id="ssDate" type="date" value="${esc(f.dateFrom)}" class="px-3 py-2 bg-space-850 border border-slate-700 rounded-xl text-xs text-white outline-none" />
             </div>
 
+            ${(db.searchHistory && db.searchHistory.length) ? `
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <span class="text-slate-400">Tìm kiếm gần đây:</span>
+                ${db.searchHistory.map(h => `<button type="button" data-sh-query="${esc(h)}" class="px-2.5 py-1 rounded-full bg-space-850 hover:bg-blue-600/20 border border-slate-700 text-slate-200 transition-colors">${esc(h)}</button>`).join('')}
+                <button type="button" id="clearSearchHistoryBtn" class="text-[11px] text-rose-400 hover:underline ml-1">Xóa lịch sử</button>
+              </div>
+            ` : ''}
+
             <div class="space-y-3">
               <p class="text-xs text-slate-400">Tìm thấy <strong class="text-white">${fileHits.length + noteHits.length}</strong> kết quả phù hợp</p>
               ${fileHits.map(x => `
@@ -1375,6 +1394,22 @@
                 </div>
               ` : ''}
             </div>
+
+            ${(() => {
+              const oldCount = all.filter(it => (Date.now() - (it.time || Date.now())) > 7 * 86400000).length;
+              if (oldCount > 0 || all.length >= 5) {
+                return `
+                  <div class="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div class="flex items-center gap-2.5 text-amber-200">
+                      <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400 shrink-0"></i>
+                      <span>Nhắc nhở dọn thùng rác: Bạn đang có <strong>${all.length}</strong> mục trong thùng rác${oldCount > 0 ? ` (${oldCount} mục đã quá 7 ngày)` : ''}. Hãy dọn sạch để giải phóng dung lượng!</span>
+                    </div>
+                    <button id="trashBannerEmptyBtn" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold">Dọn sạch ngay</button>
+                  </div>
+                `;
+              }
+              return '';
+            })()}
 
             ${all.length === 0 ? `
               <div class="py-16 text-center bg-space-900/60 border border-slate-800 rounded-2xl">
@@ -1584,6 +1619,7 @@
                   <button data-cal-mode="month" class="px-2.5 py-1 rounded-lg ${ui.calendarMode === 'month' ? 'bg-blue-600 text-white' : 'text-slate-400'}">Tháng</button>
                 </div>
                 <input id="calDatePicker" type="date" value="${d}" class="bg-space-850 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white outline-none" />
+                <button id="enableBrowserNotifBtn" class="px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 hover:bg-amber-500/25 text-xs font-medium" title="Nhận thông báo khi đến giờ sự kiện">🔔 Thông báo</button>
                 <button id="createEventBtn" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium">+ Sự kiện</button>
               </div>
             </div>
@@ -1778,22 +1814,37 @@
                   <option value="light" ${st.theme === 'light' ? 'selected' : ''}>Light Mode</option>
                 </select>
               </div>
-              <div class="flex flex-wrap items-center justify-between gap-3 py-1">
-                <div>
-                  <span>Đổi màu nền web</span>
-                  <p class="text-[11px] text-slate-400">Chọn nhanh bảng màu hoặc tự chọn màu bất kỳ</p>
+              <div class="space-y-3 py-2 border-y border-slate-800/70">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span>Chỉnh sửa nền đa sắc</span>
+                    <p class="text-[11px] text-slate-400">Chọn mẫu nền đa sắc hoặc tự phối 2 màu chuyển sắc (Gradient)</p>
+                  </div>
+                  <button type="button" id="resetBgColorBtn" class="px-2.5 py-1 rounded-lg bg-space-850 border border-slate-700 text-[11px] text-slate-300 hover:text-white">Khôi phục mặc định</button>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                   ${[
-                    { name: 'Vũ trụ', hex: '#050811', theme: 'dark' },
-                    { name: 'Xanh đêm', hex: '#071529', theme: 'dark' },
-                    { name: 'Tím tinh vân', hex: '#140a26', theme: 'dark' },
-                    { name: 'Ngọc sâu', hex: '#051b18', theme: 'dark' },
-                    { name: 'Than tối', hex: '#131318', theme: 'dark' },
-                    { name: 'Sáng dịu', hex: '#eef2f7', theme: 'light' }
-                  ].map(p => `<button type="button" data-bg-preset="${p.hex}" data-bg-theme="${p.theme}" class="px-2 py-1 rounded-lg border text-[11px] flex items-center gap-1.5 ${(st.bgColor || '') === p.hex ? 'border-blue-400 bg-blue-500/20 text-white' : 'border-slate-700 bg-space-850 text-slate-300'}"><span class="w-3 h-3 rounded-full border border-white/30" style="background:${p.hex}"></span>${p.name}</button>`).join('')}
-                  <input id="setBgColorPicker" type="color" value="${esc(st.bgColor || (st.theme === 'light' ? '#f1f5f9' : '#050811'))}" class="w-8 h-7 rounded cursor-pointer bg-transparent border border-slate-700" title="Tự chọn màu nền" />
-                  <button type="button" id="resetBgColorBtn" class="px-2 py-1 rounded-lg bg-space-850 border border-slate-700 text-[11px] text-slate-300 hover:text-white">Mặc định</button>
+                    { name: 'Vũ trụ', c1: '#050811', c2: '', dir: 'solid', theme: 'dark' },
+                    { name: 'Cực quang', c1: '#071529', c2: '#1e1b4b', dir: '135deg', theme: 'dark' },
+                    { name: 'Tinh vân', c1: '#140a26', c2: '#3b0764', dir: '135deg', theme: 'dark' },
+                    { name: 'Hoàng hôn', c1: '#1f0d1b', c2: '#431407', dir: '135deg', theme: 'dark' },
+                    { name: 'Đại dương', c1: '#041b18', c2: '#0c2d48', dir: '135deg', theme: 'dark' },
+                    { name: 'Đa sắc tối', c1: '#0f172a', c2: '#311042', dir: 'rainbow', theme: 'dark' },
+                    { name: 'Than tối', c1: '#131318', c2: '#1e1e26', dir: '180deg', theme: 'dark' },
+                    { name: 'Sáng dịu', c1: '#eef2f7', c2: '#dbeafe', dir: '135deg', theme: 'light' }
+                  ].map(p => `<button type="button" data-bg-preset="${p.c1}" data-bg-preset2="${p.c2}" data-bg-dir="${p.dir}" data-bg-theme="${p.theme}" class="px-2.5 py-1 rounded-lg border text-[11px] flex items-center gap-1.5 ${(st.bgColor || '') === p.c1 && (st.bgColor2 || '') === p.c2 ? 'border-blue-400 bg-blue-500/20 text-white' : 'border-slate-700 bg-space-850 text-slate-300'}"><span class="w-3.5 h-3.5 rounded-full border border-white/30" style="background:${p.c2 ? `linear-gradient(135deg,${p.c1},${p.c2})` : p.c1}"></span>${p.name}</button>`).join('')}
+                </div>
+                <div class="flex flex-wrap items-center gap-3 pt-1 text-xs">
+                  <label class="flex items-center gap-1.5 text-slate-300">Màu 1: <input id="setBgColorPicker" type="color" value="${esc(st.bgColor || '#050811')}" class="w-8 h-7 rounded cursor-pointer bg-transparent border border-slate-700" /></label>
+                  <label class="flex items-center gap-1.5 text-slate-300">Màu 2: <input id="setBgColor2Picker" type="color" value="${esc(st.bgColor2 || '#1e1b4b')}" class="w-8 h-7 rounded cursor-pointer bg-transparent border border-slate-700" /></label>
+                  <select id="setBgGradDir" class="bg-space-850 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs outline-none">
+                    <option value="solid" ${(st.bgGradDir || '135deg') === 'solid' ? 'selected' : ''}>Đơn sắc (1 màu)</option>
+                    <option value="135deg" ${(st.bgGradDir || '135deg') === '135deg' ? 'selected' : ''}>Chuyển sắc chéo (135°)</option>
+                    <option value="90deg" ${st.bgGradDir === '90deg' ? 'selected' : ''}>Chuyển sắc ngang (90°)</option>
+                    <option value="180deg" ${st.bgGradDir === '180deg' ? 'selected' : ''}>Chuyển sắc dọc (180°)</option>
+                    <option value="radial" ${st.bgGradDir === 'radial' ? 'selected' : ''}>Tỏa tròn (Radial)</option>
+                    <option value="rainbow" ${st.bgGradDir === 'rainbow' ? 'selected' : ''}>Đa sắc 3 tông</option>
+                  </select>
                 </div>
               </div>
               <div class="flex items-center justify-between">
@@ -2331,6 +2382,7 @@
         document.getElementById('globalSearchInput').addEventListener('keydown', (e) => {
           if (e.key === 'Enter') {
             ui.searchFilters.query = e.target.value;
+            if (typeof recordSearchHistory === 'function') recordSearchHistory(e.target.value);
             ui.view = 'search';
             renderShell();
           }
@@ -3273,6 +3325,8 @@ ${contextStr || 'Chưa có tệp đính kèm.'}`;
             payload: {
               geminiKey: (db.cloud && db.cloud.geminiKey) ? db.cloud.geminiKey.trim() : '',
               bgColor: db.settings.bgColor || '',
+              bgColor2: db.settings.bgColor2 || '',
+              bgGradDir: db.settings.bgGradDir || '135deg',
               theme: db.settings.theme || 'dark',
               avatarData: db.user?.avatarData || '',
               avatarColor: db.user?.avatarColor || 'from-blue-500 to-purple-600',
@@ -3293,6 +3347,8 @@ ${contextStr || 'Chưa có tệp đính kèm.'}`;
             if (rPrefs && rPrefs.payload) {
               if (rPrefs.payload.geminiKey && (!db.cloud.geminiKey || !db.cloud.geminiKey.trim())) db.cloud.geminiKey = rPrefs.payload.geminiKey;
               if (rPrefs.payload.bgColor !== undefined && !db.settings.bgColor) db.settings.bgColor = rPrefs.payload.bgColor;
+              if (rPrefs.payload.bgColor2 !== undefined && !db.settings.bgColor2) db.settings.bgColor2 = rPrefs.payload.bgColor2;
+              if (rPrefs.payload.bgGradDir !== undefined && !db.settings.bgGradDir) db.settings.bgGradDir = rPrefs.payload.bgGradDir;
               if (rPrefs.payload.avatarData && !db.user.avatarData) db.user.avatarData = rPrefs.payload.avatarData;
               if (rPrefs.payload.avatarColor && !db.user.avatarColor) db.user.avatarColor = rPrefs.payload.avatarColor;
               if (rPrefs.payload.avatarEmoji && !db.user.avatarEmoji) db.user.avatarEmoji = rPrefs.payload.avatarEmoji;
@@ -3742,24 +3798,129 @@ ${contextStr || 'Chưa có tệp đính kèm.'}`;
         const bgPre = e.target.closest('[data-bg-preset]');
         if (bgPre) {
           db.settings.bgColor = bgPre.dataset.bgPreset;
+          db.settings.bgColor2 = bgPre.dataset.bgPreset2 || '';
+          db.settings.bgGradDir = bgPre.dataset.bgDir || '135deg';
           db.settings.theme = bgPre.dataset.bgTheme || 'dark';
           saveDB(); applyThemeAndPrefs(); renderShell();
-          toast('Đã đổi màu nền web!', 'success');
+          toast('Đã áp dụng nền đa sắc!', 'success');
           return;
         }
         if (e.target.closest('#resetBgColorBtn')) {
           db.settings.bgColor = '';
+          db.settings.bgColor2 = '';
+          db.settings.bgGradDir = '135deg';
           db.settings.theme = 'dark';
           saveDB(); applyThemeAndPrefs(); renderShell();
           toast('Đã khôi phục màu nền mặc định', 'info');
           return;
         }
+        const shBtn = e.target.closest('[data-sh-query]');
+        if (shBtn) {
+          ui.searchFilters.query = shBtn.dataset.shQuery;
+          renderShell();
+          return;
+        }
+        if (e.target.closest('#clearSearchHistoryBtn')) {
+          db.searchHistory = [];
+          saveDB(); renderShell();
+          toast('Đã xóa lịch sử tìm kiếm', 'info');
+          return;
+        }
+        if (e.target.closest('#trashBannerEmptyBtn')) {
+          document.getElementById('emptyTrashAllBtn')?.click();
+          return;
+        }
+        if (e.target.closest('#enableBrowserNotifBtn')) {
+          if (!('Notification' in window)) { toast('Trình duyệt không hỗ trợ thông báo hệ thống.', 'error'); return; }
+          Notification.requestPermission().then(perm => {
+            if (perm === 'granted') {
+              toast('Đã bật thông báo khi đến lịch!', 'success');
+              try { new Notification('GusanPolo', { body: 'Bạn sẽ nhận thông báo khi đến giờ sự kiện & nhắc nhở.' }); } catch {}
+            } else {
+              toast('Bạn đã từ chối quyền thông báo trình duyệt.', 'info');
+            }
+          });
+          return;
+        }
       });
+
+      function recordSearchHistory(q) {
+        const term = (q || '').trim();
+        if (term.length < 2) return;
+        db.searchHistory = [term, ...(db.searchHistory || []).filter(x => x.toLowerCase() !== term.toLowerCase())].slice(0, 12);
+        saveDB();
+      }
+
+      function checkScheduleAndTrashReminders() {
+        if (!db || !db.session || !db.session.loggedIn) return;
+        const nowObj = new Date();
+        const todayStr = nowObj.toISOString().slice(0, 10);
+        const nowMin = nowObj.getHours() * 60 + nowObj.getMinutes();
+        let changed = false;
+
+        // 1. Calendar event reminders
+        (db.events || []).forEach(ev => {
+          if (ev.date !== todayStr || ev.notified || ev.reminder === false || !ev.time) return;
+          const [hh, mm] = ev.time.split(':').map(Number);
+          if (isNaN(hh) || isNaN(mm)) return;
+          const evMin = hh * 60 + mm;
+          if (nowMin >= evMin && nowMin - evMin <= 60) {
+            ev.notified = true;
+            changed = true;
+            const title = `Đến lịch: ${ev.title}`;
+            const desc = `Lịch ${ev.type === 'reminder' ? 'nhắc nhở' : 'sự kiện'} lúc ${ev.time} hôm nay.`;
+            db.notifications.unshift({ id: uid('ntf'), category: 'task', title, desc, time: Date.now(), read: false });
+            toast(`🔔 ${title} (${ev.time})`, 'info');
+            playPomoChime();
+            if ('Notification' in window && Notification.permission === 'granted') {
+              try { new Notification(title, { body: desc }); } catch {}
+            }
+          }
+        });
+
+        // 2. Trash cleanup daily reminder (>= 5 items or > 7 days old)
+        const trashedFiles = (db.files || []).filter(f => f.trashed);
+        const trashedNotes = (db.notes || []).filter(n => n.trashed);
+        const allTrashed = [...trashedFiles, ...trashedNotes];
+        const hasOldTrash = allTrashed.some(x => (Date.now() - (x.trashedAt || x.updatedAt || Date.now())) > 7 * 86400000);
+        if ((hasOldTrash || allTrashed.length >= 5) && db.settings.lastTrashRemindDate !== todayStr) {
+          db.settings.lastTrashRemindDate = todayStr;
+          changed = true;
+          const msg = `Bạn có ${allTrashed.length} mục trong Thùng rác. Hãy dọn dẹp để giải phóng dung lượng.`;
+          db.notifications.unshift({ id: uid('ntf'), category: 'sync', title: 'Nhắc nhở dọn thùng rác', desc: msg, time: Date.now(), read: false });
+          toast(`🗑️ ${msg}`, 'info');
+        }
+
+        if (changed) {
+          saveDB();
+          const unread = db.notifications.filter(n => !n.read).length;
+          document.getElementById('notifDot')?.classList.toggle('hidden', unread === 0);
+        }
+      }
+      setInterval(checkScheduleAndTrashReminders, 25000);
+      setTimeout(checkScheduleAndTrashReminders, 2500);
 
       document.getElementById('mainContent').addEventListener('input', (e) => {
         if (e.target.id === 'setBgColorPicker') {
           db.settings.bgColor = e.target.value;
+          if (!db.settings.bgGradDir) db.settings.bgGradDir = 'solid';
           saveDB(); applyThemeAndPrefs();
+        } else if (e.target.id === 'setBgColor2Picker') {
+          db.settings.bgColor2 = e.target.value;
+          if (!db.settings.bgGradDir || db.settings.bgGradDir === 'solid') db.settings.bgGradDir = '135deg';
+          saveDB(); applyThemeAndPrefs();
+        }
+      });
+
+      document.getElementById('mainContent').addEventListener('change', (e) => {
+        if (e.target.id === 'setBgGradDir') {
+          db.settings.bgGradDir = e.target.value;
+          if (!db.settings.bgColor) db.settings.bgColor = '#050811';
+          if (!db.settings.bgColor2 && e.target.value !== 'solid') db.settings.bgColor2 = '#1e1b4b';
+          saveDB(); applyThemeAndPrefs();
+          toast('Đã cập nhật kiểu nền đa sắc!', 'success');
+        } else if (e.target.id === 'ssQuery' && e.target.value.trim().length >= 2) {
+          recordSearchHistory(e.target.value);
         }
       });
 
