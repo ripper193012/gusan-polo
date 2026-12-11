@@ -874,7 +874,7 @@
           case 'notes': renderNotes(main); break;
           case 'tasks': renderTasks(main); break;
           case 'calendar': renderCalendar(main); break;
-          case 'ai': renderAiAssistant(main); break;
+          case 'ai': renderAiAssistant(main); requestAnimationFrame(() => { const b = document.getElementById('aiMessagesBox'); if (b) b.scrollTop = b.scrollHeight; }); break;
           case 'favorites': renderFavorites(main); break;
           case 'trash': renderTrash(main); break;
           case 'security': renderSecurity(main); break;
