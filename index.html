@@ -1187,7 +1187,7 @@
       }
 
       // 8. SMART SEARCH
-      function renderSmartSearch(main) {
+      function getSmartSearchResultsHtml() {
         const f = ui.searchFilters;
         const q = f.query.trim().toLowerCase();
         const tagQ = f.tag.trim().toLowerCase();
@@ -1210,6 +1210,31 @@
           return true;
         }) : [];
 
+        return `
+          <p class="text-xs text-slate-400">Tìm thấy <strong class="text-white">${fileHits.length + noteHits.length}</strong> kết quả phù hợp</p>
+          ${fileHits.map(x => `
+            <div data-open-file="${x.id}" class="p-3.5 rounded-xl bg-space-900/90 border border-slate-800 hover:border-blue-500/40 cursor-pointer flex items-center justify-between">
+              <div>
+                <p class="text-sm font-medium text-white">${esc(x.name)}</p>
+                <p class="text-xs text-slate-400 mt-0.5">${esc((x.content || '').slice(0, 90))}</p>
+              </div>
+              <span class="text-xs text-blue-400 shrink-0">${x.type}</span>
+            </div>
+          `).join('')}
+          ${noteHits.map(n => `
+            <div data-open-note="${n.id}" class="p-3.5 rounded-xl bg-space-900/90 border border-slate-800 hover:border-purple-500/40 cursor-pointer flex items-center justify-between">
+              <div>
+                <p class="text-sm font-medium text-white">${esc(n.title)}</p>
+                <p class="text-xs text-slate-400 mt-0.5">${esc(n.content.slice(0, 90))}</p>
+              </div>
+              <span class="text-xs text-purple-400 shrink-0">Ghi chú</span>
+            </div>
+          `).join('')}
+        `;
+      }
+
+      function renderSmartSearch(main) {
+        const f = ui.searchFilters;
         main.innerHTML = `
           <div class="max-w-5xl mx-auto space-y-5 fade-in">
             <div>
@@ -1240,26 +1265,8 @@
               </div>
             ` : ''}
 
-            <div class="space-y-3">
-              <p class="text-xs text-slate-400">Tìm thấy <strong class="text-white">${fileHits.length + noteHits.length}</strong> kết quả phù hợp</p>
-              ${fileHits.map(x => `
-                <div data-open-file="${x.id}" class="p-3.5 rounded-xl bg-space-900/90 border border-slate-800 hover:border-blue-500/40 cursor-pointer flex items-center justify-between">
-                  <div>
-                    <p class="text-sm font-medium text-white">${esc(x.name)}</p>
-                    <p class="text-xs text-slate-400 mt-0.5">${esc((x.content || '').slice(0, 90))}</p>
-                  </div>
-                  <span class="text-xs text-blue-400 shrink-0">${x.type}</span>
-                </div>
-              `).join('')}
-              ${noteHits.map(n => `
-                <div data-open-note="${n.id}" class="p-3.5 rounded-xl bg-space-900/90 border border-slate-800 hover:border-purple-500/40 cursor-pointer flex items-center justify-between">
-                  <div>
-                    <p class="text-sm font-medium text-white">${esc(n.title)}</p>
-                    <p class="text-xs text-slate-400 mt-0.5">${esc(n.content.slice(0, 90))}</p>
-                  </div>
-                  <span class="text-xs text-purple-400 shrink-0">Ghi chú</span>
-                </div>
-              `).join('')}
+            <div id="ssResultsContainer" class="space-y-3">
+              ${getSmartSearchResultsHtml()}
             </div>
           </div>
         `;
@@ -2882,10 +2889,10 @@
         });
 
         main.addEventListener('input', (e) => {
-          if (e.target.id === 'ssQuery') { ui.searchFilters.query = e.target.value; renderSmartSearch(main); if (window.lucide) lucide.createIcons(); }
-          else if (e.target.id === 'ssTag') { ui.searchFilters.tag = e.target.value; renderSmartSearch(main); if (window.lucide) lucide.createIcons(); }
-          else if (e.target.id === 'ssDate') { ui.searchFilters.dateFrom = e.target.value; renderSmartSearch(main); if (window.lucide) lucide.createIcons(); }
-          else if (e.target.id === 'ssType') { ui.searchFilters.type = e.target.value; renderSmartSearch(main); if (window.lucide) lucide.createIcons(); }
+          if (e.target.id === 'ssQuery') { ui.searchFilters.query = e.target.value; const r = document.getElementById('ssResultsContainer'); if (r) r.innerHTML = getSmartSearchResultsHtml(); }
+          else if (e.target.id === 'ssTag') { ui.searchFilters.tag = e.target.value; const r = document.getElementById('ssResultsContainer'); if (r) r.innerHTML = getSmartSearchResultsHtml(); }
+          else if (e.target.id === 'ssDate') { ui.searchFilters.dateFrom = e.target.value; const r = document.getElementById('ssResultsContainer'); if (r) r.innerHTML = getSmartSearchResultsHtml(); }
+          else if (e.target.id === 'ssType') { ui.searchFilters.type = e.target.value; const r = document.getElementById('ssResultsContainer'); if (r) r.innerHTML = getSmartSearchResultsHtml(); }
           else if (e.target.id === 'noteTitleInput' || e.target.id === 'noteContentInput' || e.target.id === 'noteTagsInput') {
             const n = db.notes.find(x => x.id === ui.activeNoteId);
             if (!n) return;
