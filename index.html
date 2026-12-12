@@ -1520,6 +1520,7 @@
               <button data-ai-quick="Phân loại các ghi chú hiện có của tôi" class="px-3 py-1.5 rounded-full bg-blue-600/15 border border-blue-500/30 text-blue-300 text-xs hover:bg-blue-600/25">Phân loại ghi chú</button>
               <button data-ai-quick="Lập kế hoạch hoàn thành các nhiệm vụ sắp đến hạn" class="px-3 py-1.5 rounded-full bg-emerald-600/15 border border-emerald-500/30 text-emerald-300 text-xs hover:bg-emerald-600/25">Lập kế hoạch công việc</button>
               <button data-ai-quick="Hôm nay tôi có lịch sự kiện và nhiệm vụ nào?" class="px-3 py-1.5 rounded-full bg-amber-600/15 border border-amber-500/30 text-amber-300 text-xs hover:bg-amber-600/25">Lịch &amp; Việc hôm nay</button>
+              ${isHost() ? '<button data-ai-quick="Kiểm tra người dùng và báo cáo toàn hệ thống Host" class="px-3 py-1.5 rounded-full bg-rose-600/20 border border-rose-500/40 text-rose-300 text-xs hover:bg-rose-600/30">👑 Kiểm tra toàn hệ thống Host</button>' : ''}
             </div>
 
             <!-- Chat Messages -->
@@ -2967,7 +2968,7 @@
           const chat = db.aiChats.find(c => c.id === ui.activeAiChatId) || db.aiChats[0];
           chat.messages.push({ role: 'user', text: prompt });
 
-          const isHostAuditQuery = isHost() && /(nguoi dung|người dùng|toan he thong|toàn hệ thống|bao cao|báo cáo|kiem tra web|kiểm tra web|kiem tra he thong|kiểm tra hệ thống|nhat ky|nhật ký)/i.test(prompt);
+          const isHostAuditQuery = isHost() && /(nguoi dung|người dùng|nguoi khac|người khác|khach|khách|tai khoan|tài khoản|\btk\b|toan he thong|toàn hệ thống|bao cao|báo cáo|kiem tra|kiểm tra|nhat ky|nhật ký|host|admin|user|danh sach|danh sách|ai dang|ai đang)/i.test(prompt);
           if (isHostAuditQuery) {
             chat.messages.push({ role: 'assistant', text: 'Đang quét dữ liệu toàn hệ thống Host từ Supabase...' });
             renderShell();
