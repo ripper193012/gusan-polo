@@ -2967,6 +2967,54 @@
           const chat = db.aiChats.find(c => c.id === ui.activeAiChatId) || db.aiChats[0];
           chat.messages.push({ role: 'user', text: prompt });
 
+          const isHostAuditQuery = isHost() && /(nguoi dung|người dùng|toan he thong|toàn hệ thống|bao cao|báo cáo|kiem tra web|kiểm tra web|kiem tra he thong|kiểm tra hệ thống|nhat ky|nhật ký)/i.test(prompt);
+          if (isHostAuditQuery) {
+            chat.messages.push({ role: 'assistant', text: 'Đang quét dữ liệu toàn hệ thống Host từ Supabase...' });
+            renderShell();
+            const client = getSupabaseClient();
+            let supaErr = '';
+            let items = [];
+            let logs = [];
+            if (client) {
+              try {
+                const [{ data: d1, error: e1 }, { data: d2, error: e2 }] = await Promise.all([
+                  client.from('gp_items').select('id,user_id,kind'),
+                  client.from('gp_audit_logs').select('*').order('created_at', { ascending: false }).limit(25)
+                ]);
+                if (!e1 && d1) {
+                  items = d1;
+                  hostRemoteState.loaded = true;
+                  hostRemoteState.itemsCount = d1.length;
+                  hostRemoteState.users = Array.from(new Set(d1.map(x => x.user_id)));
+                } else if (e1) supaErr = e1.message;
+                if (!e2 && d2) {
+                  logs = d2;
+                  hostRemoteState.logs = d2;
+                }
+              } catch (err) { supaErr = err.message || 'Lỗi kết nối Supabase'; }
+            }
+            const hcNow = db.hostConfig || { allowSignup: true, maintenanceMode: false, broadcast: '' };
+            const logEmails = Array.from(new Set(logs.map(l => l.user_email).filter(Boolean)));
+            const fileCnt = items.filter(x => x.kind === 'file').length;
+            const noteCnt = items.filter(x => x.kind === 'note').length;
+            const taskCnt = items.filter(x => x.kind === 'task').length;
+            const reportText = [
+              `👑 BÁO CÁO QUẢN TRỊ HOST (${HOST_EMAIL})`,
+              `• Trạng thái Supabase: ${hostRemoteState.loaded ? 'Đã đọc toàn hệ thống' : ('Chưa đọc được toàn bộ (' + (supaErr || 'cần đăng nhập Host trên Supabase hoặc chạy SQL cấp quyền Host') + ')')}`,
+              `• Tài khoản có dữ liệu Cloud: ${hostRemoteState.users.length || 1} người dùng`,
+              `• Email ghi nhận trong nhật ký: ${logEmails.length ? logEmails.join(', ') : HOST_EMAIL}`,
+              `• Tổng dữ liệu Cloud: ${items.length} mục (${fileCnt} tệp, ${noteCnt} ghi chú, ${taskCnt} nhiệm vụ)`,
+              `• Trạng thái web: Đăng ký mới ${hcNow.allowSignup !== false ? 'Đang mở' : 'Đã khóa'} | Bảo trì ${hcNow.maintenanceMode ? 'Đang bật' : 'Tắt'}`,
+              `• Nhật ký gần nhất:`,
+              ...(logs.length ? logs.slice(0, 6).map(l => `  - [${fmtTime(new Date(l.created_at).getTime())}] ${l.user_email || ''}: ${l.action || ''}`) : ['  - Chưa có nhật ký mới trên Supabase.'])
+            ].join('\n');
+            hostRemoteState.aiReport = reportText;
+            chat.messages[chat.messages.length - 1].text = reportText;
+            saveDB();
+            renderShell();
+            return;
+          }
+
           const ctxFile = ui.aiContextFileId ? db.files.find(f => f.id === ui.aiContextFileId) : null;
           const geminiKey = db.cloud && db.cloud.geminiKey ? db.cloud.geminiKey.trim() : '';
 
