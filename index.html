@@ -472,6 +472,26 @@
         return Boolean(db && db.user && db.user.email && db.user.email.trim().toLowerCase() === HOST_EMAIL);
       }
 
+      async function callSharedAiEndpoint(payloadObj) {
+        const isNetlify = location.hostname.includes('netlify.app');
+        const endpoints = isNetlify
+          ? ['/.netlify/functions/ai', '/api/ai']
+          : ['/api/ai', '/.netlify/functions/ai'];
+        let lastResp = null;
+        for (const ep of endpoints) {
+          try {
+            const resp = await fetch(ep, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payloadObj)
+            });
+            lastResp = resp;
+            if (resp.status !== 404) return resp;
+          } catch (e) {}
+        }
+        return lastResp;
+      }
+
       const NAV_ITEMS = [
         { id: 'dashboard', label: 'Trang chủ', icon: 'layout-dashboard' },
         { id: 'drive', label: 'Cloud Drive', icon: 'hard-drive' },
@@ -1537,7 +1557,7 @@
               <button data-ai-quick="Phân loại các ghi chú hiện có của tôi" class="px-3 py-1.5 rounded-full bg-blue-600/15 border border-blue-500/30 text-blue-300 text-xs hover:bg-blue-600/25">Phân loại ghi chú</button>
               <button data-ai-quick="Lập kế hoạch hoàn thành các nhiệm vụ sắp đến hạn" class="px-3 py-1.5 rounded-full bg-emerald-600/15 border border-emerald-500/30 text-emerald-300 text-xs hover:bg-emerald-600/25">Lập kế hoạch công việc</button>
               <button data-ai-quick="Hôm nay tôi có lịch sự kiện và nhiệm vụ nào?" class="px-3 py-1.5 rounded-full bg-amber-600/15 border border-amber-500/30 text-amber-300 text-xs hover:bg-amber-600/25">Lịch &amp; Việc hôm nay</button>
-              ${isHost() ? '<button data-ai-quick="Kiểm tra người dùng và báo cáo toàn hệ thống Host" class="px-3 py-1.5 rounded-full bg-rose-600/20 border border-rose-500/40 text-rose-300 text-xs hover:bg-rose-600/30">👑 Kiểm tra toàn hệ thống Host</button>' : ''}
+              ${isHost() ? '<button data-ai-quick="Kiểm tra người dùng và báo cáo toàn hệ thống Host" class="px-3 py-1.5 rounded-full bg-rose-600/20 border border-rose-500/40 text-rose-300 text-xs hover:bg-rose-600/30">👑 Kiểm tra toàn hệ thống Host</button><button id="hostSendReportEmailBtn" type="button" class="px-3 py-1.5 rounded-full bg-sky-600/20 border border-sky-500/40 text-sky-300 text-xs hover:bg-sky-600/30">📧 Gửi báo cáo Host qua Email</button>' : ''}
             </div>
 
             <!-- Chat Messages -->
@@ -3155,16 +3175,12 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
 
               if (canUseSharedFn) {
                 try {
-                  const fnResp = await fetch('/.netlify/functions/ai', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      sysPrompt,
-                      contents: historyContents.length ? historyContents : [{ role: 'user', parts: [{ text: prompt }] }],
-                      useSearch
-                    })
+                  const fnResp = await callSharedAiEndpoint({
+                    sysPrompt,
+                    contents: historyContents.length ? historyContents : [{ role: 'user', parts: [{ text: prompt }] }],
+                    useSearch
                   });
-                  if (fnResp.ok) {
+                  if (fnResp && fnResp.ok) {
                     const fnData = await fnResp.json();
                     aiText = fnData.text || '';
                     sources = fnData.sources || [];
@@ -3622,8 +3638,8 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
             }
             if (location.protocol.startsWith('http')) {
               try {
-                const ping = await fetch('/.netlify/functions/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'ping' }] }], useSearch: false }) });
-                stats.fnOk = ping.ok;
+                const ping = await callSharedAiEndpoint({ contents: [{ role: 'user', parts: [{ text: 'ping' }] }], useSearch: false });
+                stats.fnOk = Boolean(ping && ping.ok);
               } catch {}
             }
             const nowStr = new Date().toLocaleString('vi-VN');
@@ -3641,12 +3657,8 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
             const promptText = `Hãy đóng vai Trợ lý AI đồng quản trị Host của GusanPolo. Dựa trên số liệu kiểm tra thực tế dưới đây, viết một bản BÁO CÁO KIỂM TRA HỆ THỐNG gửi qua email cho chủ sở hữu (${HOST_EMAIL}) bằng Tiếng Việt rõ ràng, ngắn gọn, có mục: 1. Tổng quan trạng thái, 2. Số liệu người dùng & dữ liệu, 3. Cảnh báo / Đề xuất hành động (nếu có).\n\nSố liệu:\n${snapshot}`;
             try {
               if (location.protocol.startsWith('http')) {
-                const r = await fetch('/.netlify/functions/ai', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ sysPrompt: 'Bạn là Trợ lý AI Quản trị Host của GusanPolo.', contents: [{ role: 'user', parts: [{ text: promptText }] }], useSearch: false })
-                });
-                if (r.ok) { const d = await r.json(); reportText = d.text || ''; }
+                const r = await callSharedAiEndpoint({ sysPrompt: 'Bạn là Trợ lý AI Quản trị Host của GusanPolo.', contents: [{ role: 'user', parts: [{ text: promptText }] }], useSearch: false });
+                if (r && r.ok) { const d = await r.json(); reportText = d.text || ''; }
               }
             } catch {}
             if (!reportText) {
@@ -4230,6 +4242,11 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
           db.settings.bgColor2 = e.target.value;
           if (!db.settings.bgGradDir || db.settings.bgGradDir === 'solid') db.settings.bgGradDir = '135deg';
           saveDB(); applyThemeAndPrefs();
+        } else if (e.target.id === 'setBgOverlay') {
+          db.settings.bgOverlay = Number(e.target.value) / 100;
+          const lbl = document.getElementById('setBgOverlayVal');
+          if (lbl) lbl.textContent = e.target.value;
+          applyThemeAndPrefs();
         }
       });
 
