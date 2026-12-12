@@ -3040,11 +3040,14 @@
             let supaErr = '';
             let items = [];
             let logs = [];
+            let authUsers = [];
+            let authRpcErr = '';
             if (client) {
               try {
-                const [{ data: d1, error: e1 }, { data: d2, error: e2 }] = await Promise.all([
+                const [{ data: d1, error: e1 }, { data: d2, error: e2 }, { data: d3, error: e3 }] = await Promise.all([
                   client.from('gp_items').select('id,user_id,kind'),
-                  client.from('gp_audit_logs').select('*').order('created_at', { ascending: false }).limit(50)
+                  client.from('gp_audit_logs').select('*').order('created_at', { ascending: false }).limit(50),
+                  client.rpc('gp_host_list_users')
                 ]);
                 if (!e1 && d1) {
                   items = d1;
@@ -3056,22 +3059,38 @@
                   logs = d2;
                   hostRemoteState.logs = d2;
                 }
+                if (!e3 && Array.isArray(d3)) {
+                  authUsers = d3;
+                  hostRemoteState.loaded = true;
+                } else if (e3) {
+                  authRpcErr = e3.message || '';
+                }
               } catch (err) { supaErr = err.message || 'Lỗi kết nối Supabase'; }
             }
             const hcNow = db.hostConfig || { allowSignup: true, maintenanceMode: false, broadcast: '' };
-            const logEmails = Array.from(new Set(logs.map(l => l.user_email).filter(Boolean)));
             const accMap = new Map();
             const ensureAcc = (key) => {
-              if (!accMap.has(key)) accMap.set(key, { key, email: '', userId: '', files: 0, notes: 0, tasks: 0, total: 0, lastAt: 0, lastAction: '' });
+              if (!accMap.has(key)) accMap.set(key, { key, email: '', name: '', userId: '', status: '', createdAt: 0, files: 0, notes: 0, tasks: 0, total: 0, lastAt: 0, lastAction: '' });
               return accMap.get(key);
             };
+            authUsers.forEach(u => {
+              const uid = u.id || u.email || 'unknown';
+              const a = ensureAcc(uid);
+              a.userId = u.id || a.userId;
+              a.email = u.email || a.email;
+              a.name = u.display_name || a.name;
+              a.createdAt = u.created_at ? new Date(u.created_at).getTime() : 0;
+              a.status = u.email_confirmed_at ? 'Đã xác minh' : 'Chờ xác minh email';
+              if (u.last_sign_in_at) {
+                const ts = new Date(u.last_sign_in_at).getTime();
+                if (ts > a.lastAt) { a.lastAt = ts; a.lastAction = 'Đăng nhập gần nhất'; }
+              }
+            });
             logs.forEach(l => {
-              const uid = l.user_id || '';
-              const em = (l.user_email || '').trim();
-              const k = uid || em || 'unknown';
-              const a = ensureAcc(k);
-              if (em && !a.email) a.email = em;
-              if (uid && !a.userId) a.userId = uid;
+              const em = (l.user_email || '').trim().toLowerCase();
+              let a = Array.from(accMap.values()).find(x => x.email && x.email.toLowerCase() === em);
+              if (!a) a = ensureAcc(l.user_id || em || 'unknown');
+              if (l.user_email && !a.email) a.email = l.user_email.trim();
               const ts = l.created_at ? new Date(l.created_at).getTime() : 0;
               if (ts >= a.lastAt) { a.lastAt = ts; a.lastAction = l.action || ''; }
             });
@@ -3084,20 +3103,27 @@
               else if (it.kind === 'note') a.notes++;
               else if (it.kind === 'task') a.tasks++;
             });
-            const accRows = Array.from(accMap.values());
+            let accRows = Array.from(accMap.values());
             if (!accRows.length) {
-              accRows.push({ key: HOST_EMAIL, email: HOST_EMAIL, userId: (db.cloud && db.cloud.userId) || 'host', files: db.files.length, notes: db.notes.length, tasks: db.tasks.length, total: db.files.length + db.notes.length + db.tasks.length, lastAt: Date.now(), lastAction: 'Host đang hoạt động' });
+              accRows.push({ key: HOST_EMAIL, email: HOST_EMAIL, name: 'Host', userId: (db.cloud && db.cloud.userId) || 'host', status: 'Host', createdAt: 0, files: db.files.length, notes: db.notes.length, tasks: db.tasks.length, total: db.files.length + db.notes.length + db.tasks.length, lastAt: Date.now(), lastAction: 'Host đang hoạt động' });
             }
+            const qLower = prompt.toLowerCase();
+            const matchedAccs = accRows.filter(a => {
+              const nm = (a.name || '').toLowerCase();
+              const em = (a.email || '').toLowerCase();
+              return (nm && nm.length >= 3 && qLower.includes(nm)) || (em && qLower.includes(em.split('@')[0]));
+            });
+            const displayAccs = matchedAccs.length ? matchedAccs : accRows;
             const fileCnt = items.filter(x => x.kind === 'file').length;
             const noteCnt = items.filter(x => x.kind === 'note').length;
             const taskCnt = items.filter(x => x.kind === 'task').length;
             const reportText = [
               `👑 BÁO CÁO QUẢN TRỊ HOST (${HOST_EMAIL})`,
-              `• Trạng thái Supabase: ${hostRemoteState.loaded ? 'Đã đọc toàn hệ thống' : ('Chưa đọc được toàn bộ (' + (supaErr || 'cần đăng nhập Host trên Supabase hoặc chạy SQL cấp quyền Host') + ')')}`,
-              `• Tổng tài khoản ghi nhận: ${accRows.length} tài khoản | Tổng dữ liệu Cloud: ${items.length} mục (${fileCnt} tệp, ${noteCnt} ghi chú, ${taskCnt} nhiệm vụ)`,
-              `• Danh sách tài khoản:`,
-              ...accRows.map((a, idx) => `  ${idx + 1}. ${a.email || '(Chưa có email trong nhật ký)'} | ID: ${a.userId ? a.userId.slice(0, 8) + '...' : 'n/a'} | ${a.total} mục (${a.files} tệp, ${a.notes} ghi chú, ${a.tasks} việc)${a.lastAt ? ' | Gần nhất: ' + fmtTime(a.lastAt) + (a.lastAction ? ' (' + a.lastAction + ')' : '') : ''}`),
-              `• Bảo mật mật khẩu: Supabase Auth mã hóa mật khẩu một chiều (bcrypt), không lưu mật khẩu gốc nên Host không thể xem hay liệt kê mật khẩu của người dùng (người dùng tự đặt lại qua email nếu quên).`,
+              `• Trạng thái Supabase: ${hostRemoteState.loaded ? 'Đã đọc toàn hệ thống' : ('Chưa đọc được toàn bộ (' + (supaErr || 'cần đăng nhập Host trên Supabase') + ')')}${authRpcErr ? ' (Chưa chạy SQL hàm gp_host_list_users để liệt kê tài khoản chưa tạo dữ liệu)' : ''}`,
+              `• Tổng tài khoản Supabase Auth: ${accRows.length} tài khoản | Tổng dữ liệu Cloud: ${items.length} mục (${fileCnt} tệp, ${noteCnt} ghi chú, ${taskCnt} nhiệm vụ)`,
+              `• ${matchedAccs.length ? 'Kết quả lọc theo yêu cầu' : 'Danh sách toàn bộ tài khoản'}:`,
+              ...displayAccs.map((a, idx) => `  ${idx + 1}. ${a.name ? a.name + ' — ' : ''}${a.email || '(Chưa rõ email)'} | ${a.status || 'Hoạt động'} | ID: ${a.userId ? a.userId.slice(0, 8) + '...' : 'n/a'} | ${a.total} mục (${a.files} tệp, ${a.notes} ghi chú, ${a.tasks} việc)${a.createdAt ? ' | Tạo: ' + fmtTime(a.createdAt) : ''}${a.lastAt ? ' | Gần nhất: ' + fmtTime(a.lastAt) : ''}`),
+              `• Bảo mật mật khẩu: Supabase Auth mã hóa mật khẩu một chiều (bcrypt), không lưu mật khẩu gốc nên Host không thể xem hay liệt kê mật khẩu của người dùng.`,
               `• Trạng thái web: Đăng ký mới ${hcNow.allowSignup !== false ? 'Đang mở' : 'Đã khóa'} | Bảo trì ${hcNow.maintenanceMode ? 'Đang bật' : 'Tắt'}`,
               `• Nhật ký gần nhất:`,
               ...(logs.length ? logs.slice(0, 6).map(l => `  - [${fmtTime(new Date(l.created_at).getTime())}] ${l.user_email || ''}: ${l.action || ''}`) : ['  - Chưa có nhật ký mới trên Supabase.'])
