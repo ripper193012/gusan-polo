@@ -668,24 +668,41 @@
         else html.classList.remove('dark');
         const fs = db.settings.fontSize;
         html.style.fontSize = fs === 'sm' ? '14px' : fs === 'lg' ? '17px' : '15.5px';
+        const customBgImg = db.settings && db.settings.bgImage ? db.settings.bgImage.trim() : '';
         const customBg = db.settings && db.settings.bgColor ? db.settings.bgColor.trim() : '';
         const customBg2 = db.settings && db.settings.bgColor2 ? db.settings.bgColor2.trim() : '';
         const gradDir = (db.settings && db.settings.bgGradDir) || '135deg';
-        if (customBg && customBg2 && gradDir !== 'solid') {
-          document.body.style.backgroundColor = customBg;
-          if (gradDir === 'radial') {
-            document.body.style.backgroundImage = `radial-gradient(circle at 20% 20%, ${customBg2} 0%, ${customBg} 75%)`;
-          } else if (gradDir === 'rainbow') {
-            document.body.style.backgroundImage = `linear-gradient(135deg, ${customBg} 0%, #1e1b4b 35%, ${customBg2} 70%, #0f172a 100%)`;
-          } else {
-            document.body.style.backgroundImage = `linear-gradient(${gradDir}, ${customBg} 0%, ${customBg2} 100%)`;
-          }
-        } else if (customBg) {
-          document.body.style.backgroundColor = customBg;
-          document.body.style.backgroundImage = 'radial-gradient(circle at 15% 20%, rgba(99, 102, 241, 0.14) 0%, transparent 42%), radial-gradient(circle at 85% 15%, rgba(59, 130, 246, 0.12) 0%, transparent 40%)';
+        if (customBgImg) {
+          const ov = typeof db.settings.bgOverlay === 'number' ? db.settings.bgOverlay : 0.55;
+          const fit = db.settings.bgFit || 'cover';
+          const safeUrl = customBgImg.replace(/"/g, '%22');
+          document.body.style.backgroundColor = customBg || '#050811';
+          document.body.style.backgroundImage = `linear-gradient(rgba(5, 8, 17, ${ov}), rgba(5, 8, 17, ${ov})), url("${safeUrl}")`;
+          document.body.style.backgroundSize = fit === 'repeat' ? 'auto' : fit;
+          document.body.style.backgroundPosition = 'center center';
+          document.body.style.backgroundAttachment = 'fixed';
+          document.body.style.backgroundRepeat = fit === 'repeat' ? 'repeat' : 'no-repeat';
         } else {
-          document.body.style.backgroundColor = '';
-          document.body.style.backgroundImage = '';
+          document.body.style.backgroundSize = '';
+          document.body.style.backgroundPosition = '';
+          document.body.style.backgroundAttachment = '';
+          document.body.style.backgroundRepeat = '';
+          if (customBg && customBg2 && gradDir !== 'solid') {
+            document.body.style.backgroundColor = customBg;
+            if (gradDir === 'radial') {
+              document.body.style.backgroundImage = `radial-gradient(circle at 20% 20%, ${customBg2} 0%, ${customBg} 75%)`;
+            } else if (gradDir === 'rainbow') {
+              document.body.style.backgroundImage = `linear-gradient(135deg, ${customBg} 0%, #1e1b4b 35%, ${customBg2} 70%, #0f172a 100%)`;
+            } else {
+              document.body.style.backgroundImage = `linear-gradient(${gradDir}, ${customBg} 0%, ${customBg2} 100%)`;
+            }
+          } else if (customBg) {
+            document.body.style.backgroundColor = customBg;
+            document.body.style.backgroundImage = 'radial-gradient(circle at 15% 20%, rgba(99, 102, 241, 0.14) 0%, transparent 42%), radial-gradient(circle at 85% 15%, rgba(59, 130, 246, 0.12) 0%, transparent 40%)';
+          } else {
+            document.body.style.backgroundColor = '';
+            document.body.style.backgroundImage = '';
+          }
         }
       }
 
@@ -1870,6 +1887,33 @@
                     <option value="radial" ${st.bgGradDir === 'radial' ? 'selected' : ''}>Tỏa tròn (Radial)</option>
                     <option value="rainbow" ${st.bgGradDir === 'rainbow' ? 'selected' : ''}>Đa sắc 3 tông</option>
                   </select>
+                </div>
+                <div class="pt-3 mt-2 border-t border-slate-800/80 space-y-2">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-medium text-slate-300">Ảnh nền tùy chỉnh (Wallpaper)</span>
+                    <div class="flex items-center gap-2">
+                      <label class="px-2.5 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 text-xs cursor-pointer">
+                        🖼️ Tải ảnh nền
+                        <input id="setBgImageFile" type="file" accept="image/*" class="hidden" />
+                      </label>
+                      ${st.bgImage ? '<button id="resetBgImageBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs">Xóa ảnh nền</button>' : ''}
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <input id="setBgImageUrl" type="url" value="${esc(st.bgImage && !st.bgImage.startsWith('data:') ? st.bgImage : '')}" placeholder="Hoặc dán link ảnh (https://...)" class="flex-1 min-w-[180px] bg-space-850 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-blue-500" />
+                    <button id="setBgImageUrlBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200">Áp dụng link</button>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                    <label class="flex items-center gap-2 flex-1 min-w-[170px]">
+                      <span>Lớp phủ tối (<span id="setBgOverlayVal">${Math.round((st.bgOverlay ?? 0.55) * 100)}</span>%):</span>
+                      <input id="setBgOverlay" type="range" min="0" max="90" value="${Math.round((st.bgOverlay ?? 0.55) * 100)}" class="flex-1 accent-blue-500 cursor-pointer" />
+                    </label>
+                    <select id="setBgFit" class="bg-space-850 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200 outline-none">
+                      <option value="cover" ${(st.bgFit || 'cover') === 'cover' ? 'selected' : ''}>Phủ kín (Cover)</option>
+                      <option value="contain" ${st.bgFit === 'contain' ? 'selected' : ''}>Vừa khung (Contain)</option>
+                      <option value="repeat" ${st.bgFit === 'repeat' ? 'selected' : ''}>Lặp lại (Tile)</option>
+                    </select>
+                  </div>
                 </div>
               </div>
               <div class="flex items-center justify-between">
@@ -3479,6 +3523,9 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
               bgColor: db.settings.bgColor || '',
               bgColor2: db.settings.bgColor2 || '',
               bgGradDir: db.settings.bgGradDir || '135deg',
+              bgImage: db.settings.bgImage || '',
+              bgOverlay: typeof db.settings.bgOverlay === 'number' ? db.settings.bgOverlay : 0.55,
+              bgFit: db.settings.bgFit || 'cover',
               theme: db.settings.theme || 'dark',
               avatarData: db.user?.avatarData || '',
               avatarColor: db.user?.avatarColor || 'from-blue-500 to-purple-600',
@@ -3501,6 +3548,9 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
               if (rPrefs.payload.bgColor !== undefined && !db.settings.bgColor) db.settings.bgColor = rPrefs.payload.bgColor;
               if (rPrefs.payload.bgColor2 !== undefined && !db.settings.bgColor2) db.settings.bgColor2 = rPrefs.payload.bgColor2;
               if (rPrefs.payload.bgGradDir !== undefined && !db.settings.bgGradDir) db.settings.bgGradDir = rPrefs.payload.bgGradDir;
+              if (rPrefs.payload.bgImage && !db.settings.bgImage) db.settings.bgImage = rPrefs.payload.bgImage;
+              if (typeof rPrefs.payload.bgOverlay === 'number' && db.settings.bgOverlay === undefined) db.settings.bgOverlay = rPrefs.payload.bgOverlay;
+              if (rPrefs.payload.bgFit && !db.settings.bgFit) db.settings.bgFit = rPrefs.payload.bgFit;
               if (rPrefs.payload.avatarData && !db.user.avatarData) db.user.avatarData = rPrefs.payload.avatarData;
               if (rPrefs.payload.avatarColor && !db.user.avatarColor) db.user.avatarColor = rPrefs.payload.avatarColor;
               if (rPrefs.payload.avatarEmoji && !db.user.avatarEmoji) db.user.avatarEmoji = rPrefs.payload.avatarEmoji;
@@ -4052,9 +4102,28 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
           db.settings.bgColor = '';
           db.settings.bgColor2 = '';
           db.settings.bgGradDir = '135deg';
+          db.settings.bgImage = '';
           db.settings.theme = 'dark';
           saveDB(); applyThemeAndPrefs(); renderShell();
           toast('Đã khôi phục màu nền mặc định', 'info');
+          return;
+        }
+        if (e.target.closest('#resetBgImageBtn')) {
+          db.settings.bgImage = '';
+          saveDB(); applyThemeAndPrefs(); renderShell();
+          toast('Đã xóa ảnh nền tùy chỉnh', 'info');
+          return;
+        }
+        if (e.target.closest('#setBgImageUrlBtn')) {
+          const inp = document.getElementById('setBgImageUrl');
+          const url = inp ? inp.value.trim() : '';
+          if (!url || (!url.startsWith('https://') && !url.startsWith('http://') && !url.startsWith('data:image/'))) {
+            toast('Vui lòng nhập link ảnh hợp lệ (https://...)', 'warning');
+            return;
+          }
+          db.settings.bgImage = url;
+          saveDB(); applyThemeAndPrefs(); renderShell();
+          toast('Đã áp dụng ảnh nền!', 'success');
           return;
         }
         const shBtn = e.target.closest('[data-sh-query]');
@@ -4171,6 +4240,39 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
           if (!db.settings.bgColor2 && e.target.value !== 'solid') db.settings.bgColor2 = '#1e1b4b';
           saveDB(); applyThemeAndPrefs();
           toast('Đã cập nhật kiểu nền đa sắc!', 'success');
+        } else if (e.target.id === 'setBgFit') {
+          db.settings.bgFit = e.target.value;
+          saveDB(); applyThemeAndPrefs();
+          toast('Đã cập nhật kiểu hiển thị ảnh nền!', 'success');
+        } else if (e.target.id === 'setBgOverlay') {
+          db.settings.bgOverlay = Number(e.target.value) / 100;
+          const lbl = document.getElementById('setBgOverlayVal');
+          if (lbl) lbl.textContent = e.target.value;
+          saveDB(); applyThemeAndPrefs();
+        } else if (e.target.id === 'setBgImageFile' && e.target.files && e.target.files[0]) {
+          const file = e.target.files[0];
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const maxDim = 1440;
+              let w = img.width, h = img.height;
+              if (w > maxDim || h > maxDim) {
+                const ratio = Math.min(maxDim / w, maxDim / h);
+                w = Math.round(w * ratio);
+                h = Math.round(h * ratio);
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w; canvas.height = h;
+              canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+              db.settings.bgImage = canvas.toDataURL('image/jpeg', 0.78);
+              if (typeof db.settings.bgOverlay !== 'number') db.settings.bgOverlay = 0.55;
+              saveDB(); applyThemeAndPrefs(); renderShell();
+              toast('Đã cập nhật ảnh nền tùy chỉnh!', 'success');
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
         } else if (e.target.id === 'ssQuery' && e.target.value.trim().length >= 2) {
           recordSearchHistory(e.target.value);
         }
