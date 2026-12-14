@@ -353,9 +353,9 @@
           <span>🍅</span>
           <span id="pomodoroTopLabel">25:00</span>
         </button>
-        <button id="installPwaBtn" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-600/20 border border-blue-500/40 text-blue-300 text-[11px] font-medium hover:bg-blue-600/30 transition-colors" title="Cài đặt GusanPolo như ứng dụng">
-          <i data-lucide="download" class="w-3.5 h-3.5"></i>
-          <span>Cài App</span>
+        <button id="installPwaBtn" class="whitespace-nowrap shrink-0 hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-600/20 border border-blue-500/40 text-blue-300 text-[11px] font-medium hover:bg-blue-600/30 transition-colors" title="Cài đặt GusanPolo như ứng dụng">
+          <i data-lucide="download" class="whitespace-nowrap shrink-0 w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Cài App</span>
         </button>
         <button id="syncStatusBtn" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-medium hover:bg-emerald-500/25 transition-colors" title="Trạng thái đồng bộ & Ngoại tuyến">
           <span id="syncDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
@@ -409,7 +409,7 @@
       </aside>
 
       <!-- Center Main Content -->
-      <main id="mainContent" class="flex-1 overflow-y-auto p-4 sm:p-6 pb-20 lg:pb-6 scrollbar-thin relative"></main>
+      <main id="mainContent" class="flex-1 overflow-y-auto p-3 sm:p-6 pb-24 lg:pb-6 scrollbar-thin relative"></main>
 
       <!-- Right Info Panel (Optional) -->
       <aside id="rightInfoPanel" class="hidden w-72 bg-space-900/70 dark:bg-space-900/70 bg-white border-l border-slate-800 dark:border-slate-800 border-slate-200 p-4 overflow-y-auto scrollbar-thin shrink-0">
@@ -1527,7 +1527,7 @@
         const chat = db.aiChats.find(c => c.id === ui.activeAiChatId) || db.aiChats[0];
         const files = db.files.filter(f => !f.trashed && f.type !== 'folder');
         main.innerHTML = `
-          <div class="max-w-5xl mx-auto h-full flex flex-col gap-4 fade-in">
+          <div class="max-w-5xl mx-auto min-h-[calc(100dvh-160px)] lg:h-full flex flex-col gap-3 sm:gap-4 fade-in pb-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h1 class="text-xl font-bold text-white flex items-center gap-2">
@@ -1536,18 +1536,18 @@
                 </h1>
                 <p class="text-xs text-slate-400">Hỏi đáp, tóm tắt tệp, phân loại ghi chú & lập kế hoạch dựa trên dữ liệu cá nhân</p>
               </div>
-              <div class="flex items-center gap-2">
-                <select id="aiContextFileSelect" class="bg-space-850 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 outline-none max-w-[200px]">
+              <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+                <select id="aiContextFileSelect" class="bg-space-850 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 outline-none max-w-full sm:max-w-[200px] min-w-0">
                   <option value="">-- Đính kèm tệp ngữ cảnh --</option>
                   ${files.map(f => `<option value="${f.id}" ${ui.aiContextFileId === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}
                 </select>
-                <button id="aiWebSearchToggleBtn" class="px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-colors ${(db.settings.aiWebSearch !== false) ? 'bg-emerald-600/20 border border-emerald-500/40 text-emerald-300' : 'bg-space-850 border border-slate-700 text-slate-400'}" title="Bật/tắt tìm kiếm thông tin thực tế trên Google">
-                  <i data-lucide="globe" class="w-3.5 h-3.5"></i> Tìm kiếm Web
+                <button id="aiWebSearchToggleBtn" class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap flex items-center gap-1.5 transition-colors ${(db.settings.aiWebSearch !== false) ? 'bg-emerald-600/20 border border-emerald-500/40 text-emerald-300' : 'bg-space-850 border border-slate-700 text-slate-400'}" title="Bật/tắt tìm kiếm thông tin thực tế trên Google">
+                  <i data-lucide="globe" class="w-3.5 h-3.5 shrink-0"></i> Tìm kiếm Web
                 </button>
-                <button id="aiExportMdBtn" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-xs text-emerald-300 hover:bg-emerald-600/30">Xuất .md</button>
-                <button id="aiExportPdfBtn" class="px-2.5 py-1.5 rounded-xl bg-blue-600/20 border border-blue-500/30 text-xs text-blue-300 hover:bg-blue-600/30">In / PDF</button>
-                <button id="aiPermsBtn" class="px-3 py-1.5 rounded-xl bg-space-850 border border-slate-700 text-xs text-slate-300 hover:text-white">Quyền AI</button>
-                <button id="newAiChatBtn" class="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium">+ Hội thoại</button>
+                <button id="aiExportMdBtn" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-xs text-emerald-300 whitespace-nowrap hover:bg-emerald-600/30">Xuất .md</button>
+                <button id="aiExportPdfBtn" class="px-2.5 py-1.5 rounded-xl bg-blue-600/20 border border-blue-500/30 text-xs text-blue-300 whitespace-nowrap hover:bg-blue-600/30">In / PDF</button>
+                <button id="aiPermsBtn" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-space-850 border border-slate-700 text-xs text-slate-300 whitespace-nowrap hover:text-white">Quyền AI</button>
+                <button id="newAiChatBtn" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium whitespace-nowrap">+ Hội thoại</button>
               </div>
             </div>
 
@@ -1561,7 +1561,7 @@
             </div>
 
             <!-- Chat Messages -->
-            <div id="aiMessagesBox" class="flex-1 min-h-0 max-h-[calc(100vh-295px)] bg-space-900/90 border border-slate-800 rounded-2xl p-4 overflow-y-auto space-y-3 scrollbar-thin">
+            <div id="aiMessagesBox" class="flex-1 min-h-[180px] max-h-[calc(100dvh-430px)] sm:max-h-[calc(100vh-300px)] bg-space-900/90 border border-slate-800 rounded-2xl p-3 sm:p-4 overflow-y-auto space-y-3 scrollbar-thin">
               ${chat.messages.map(m => `
                 <div class="flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}">
                   <div class="max-w-[82%] px-4 py-2.5 rounded-2xl text-sm whitespace-pre-wrap ${
@@ -1573,7 +1573,7 @@
             </div>
 
             <!-- Input -->
-            <form id="aiChatForm" class="flex gap-2">
+            <form id="aiChatForm" class="flex gap-2 shrink-0 pb-1">
               <button type="button" id="aiVoiceBtn" class="px-3.5 py-2.5 bg-space-850 border border-slate-700 hover:border-purple-500 text-slate-300 hover:text-white rounded-xl flex items-center justify-center transition-colors" title="Nói tiếng Việt để nhập câu hỏi">
                 <i data-lucide="mic" class="w-4 h-4"></i>
               </button>
