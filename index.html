@@ -100,10 +100,10 @@
       100% { background-position: 0% 50%; }
     }
     .gp-anim-aurora {
-      background: radial-gradient(circle at 20% 25%, rgba(59,130,246,0.42), transparent 52%),
-                  radial-gradient(circle at 80% 30%, rgba(168,85,247,0.38), transparent 50%),
-                  radial-gradient(circle at 50% 80%, rgba(16,185,129,0.28), transparent 55%), #050811;
-      animation: gpAuroraMove 14s ease-in-out infinite;
+      background: radial-gradient(circle at 20% 25%, rgba(59,130,246,0.65), transparent 50%),
+                  radial-gradient(circle at 80% 30%, rgba(168,85,247,0.60), transparent 48%),
+                  radial-gradient(circle at 50% 80%, rgba(16,185,129,0.48), transparent 52%), #050811;
+      animation: gpAuroraMove 10s ease-in-out infinite;
     }
     .gp-anim-neon {
       background: linear-gradient(-45deg, #050811, #1e1b4b, #0f172a, #311042, #09203f);
@@ -340,10 +340,10 @@
   </section>
 
   <!-- LIVE / ANIMATED WALLPAPER LAYER -->
-  <div id="liveBgLayer" class="fixed inset-0 -z-10 pointer-events-none overflow-hidden hidden"></div>
+  <div id="liveBgLayer" class="fixed inset-0 z-0 pointer-events-none overflow-hidden hidden"></div>
 
   <!-- MAIN APPLICATION SHELL -->
-  <div id="appShell" class="hidden h-screen flex flex-col overflow-hidden">
+  <div id="appShell" class="hidden relative z-10 h-screen flex flex-col overflow-hidden">
     <!-- Host System Broadcast Banner -->
     <div id="hostBroadcastBar" class="hidden bg-gradient-to-r from-indigo-600 via-purple-600 to-blue-600 text-white text-xs px-4 py-1.5 flex items-center justify-center gap-2 shrink-0 z-40">
       <i data-lucide="megaphone" class="w-3.5 h-3.5 shrink-0"></i>
@@ -747,25 +747,42 @@
         const ov = typeof db.settings.bgOverlay === 'number' ? db.settings.bgOverlay : 0.55;
         const liveLayer = document.getElementById('liveBgLayer');
         if (window._gpBgAnimRaf) { cancelAnimationFrame(window._gpBgAnimRaf); window._gpBgAnimRaf = null; }
+        const tiktokMatch = customBgImg ? customBgImg.match(/tiktok\.com\/@[^/]+\/video\/(\d+)/i) || customBgImg.match(/tiktok\.com\/.*?\/video\/(\d+)/i) : null;
+        const ytMatch = customBgImg ? customBgImg.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i) : null;
         const isVideoBg = Boolean(customBgImg && (customBgImg.startsWith('data:video/') || /\.(mp4|webm)(\?|$)/i.test(customBgImg)));
+        const isEmbedBg = Boolean(tiktokMatch || ytMatch);
         if (liveLayer) {
-          if (isVideoBg) {
-            liveLayer.className = 'fixed inset-0 -z-10 pointer-events-none overflow-hidden';
+          if (tiktokMatch) {
+            const vidId = tiktokMatch[1];
+            const embedUrl = `https://www.tiktok.com/player/v1/${vidId}?autoplay=1&loop=1&mute=1&controls=0&music_info=0&description=0&rel=0&native_context_menu=0&closed_caption=0`;
+            liveLayer.className = 'fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#050811]';
+            liveLayer.innerHTML = `<iframe src="${embedUrl}" allow="autoplay; encrypted-media" referrerpolicy="no-referrer" class="w-full h-full scale-[1.35] border-0 pointer-events-none"></iframe><div class="absolute inset-0" style="background: rgba(5, 8, 17, ${ov})"></div>`;
+            document.body.style.backgroundColor = '#050811';
+            document.body.style.backgroundImage = 'none';
+          } else if (ytMatch) {
+            const ytId = ytMatch[1];
+            const embedUrl = `https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&loop=1&playlist=${ytId}&controls=0&showinfo=0&rel=0&modestbranding=1`;
+            liveLayer.className = 'fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#050811]';
+            liveLayer.innerHTML = `<iframe src="${embedUrl}" allow="autoplay; encrypted-media" class="w-full h-full scale-[1.35] border-0 pointer-events-none"></iframe><div class="absolute inset-0" style="background: rgba(5, 8, 17, ${ov})"></div>`;
+            document.body.style.backgroundColor = '#050811';
+            document.body.style.backgroundImage = 'none';
+          } else if (isVideoBg) {
+            liveLayer.className = 'fixed inset-0 z-0 pointer-events-none overflow-hidden';
             liveLayer.innerHTML = `<video src="${esc(customBgImg)}" autoplay loop muted playsinline class="w-full h-full object-cover"></video><div class="absolute inset-0" style="background: rgba(5, 8, 17, ${ov})"></div>`;
             document.body.style.backgroundColor = '#050811';
             document.body.style.backgroundImage = 'none';
           } else if (bgAnim === 'aurora' && !customBgImg) {
-            liveLayer.className = 'fixed inset-0 -z-10 pointer-events-none overflow-hidden gp-anim-aurora';
+            liveLayer.className = 'fixed inset-0 z-0 pointer-events-none overflow-hidden gp-anim-aurora';
             liveLayer.innerHTML = `<div class="absolute inset-0" style="background: rgba(5, 8, 17, ${Math.min(ov, 0.5)})"></div>`;
             document.body.style.backgroundColor = '#050811';
             document.body.style.backgroundImage = 'none';
           } else if (bgAnim === 'neon' && !customBgImg) {
-            liveLayer.className = 'fixed inset-0 -z-10 pointer-events-none overflow-hidden gp-anim-neon';
+            liveLayer.className = 'fixed inset-0 z-0 pointer-events-none overflow-hidden gp-anim-neon';
             liveLayer.innerHTML = `<div class="absolute inset-0" style="background: rgba(5, 8, 17, ${Math.min(ov, 0.5)})"></div>`;
             document.body.style.backgroundColor = '#050811';
             document.body.style.backgroundImage = 'none';
           } else if (bgAnim === 'stars' && !customBgImg) {
-            liveLayer.className = 'fixed inset-0 -z-10 pointer-events-none overflow-hidden bg-[#050811]';
+            liveLayer.className = 'fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#050811]';
             liveLayer.innerHTML = '<canvas id="gpStarsCanvas" class="w-full h-full block"></canvas>';
             document.body.style.backgroundColor = '#050811';
             document.body.style.backgroundImage = 'none';
@@ -800,14 +817,14 @@
               window._gpBgAnimRaf = requestAnimationFrame(tick);
             }
           } else {
-            liveLayer.className = 'fixed inset-0 -z-10 pointer-events-none overflow-hidden hidden';
+            liveLayer.className = 'fixed inset-0 z-0 pointer-events-none overflow-hidden hidden';
             liveLayer.innerHTML = '';
           }
         }
         const customBg = db.settings && db.settings.bgColor ? db.settings.bgColor.trim() : '';
         const customBg2 = db.settings && db.settings.bgColor2 ? db.settings.bgColor2.trim() : '';
         const gradDir = (db.settings && db.settings.bgGradDir) || '135deg';
-        if (isVideoBg || (bgAnim !== 'none' && !customBgImg)) {
+        if (isVideoBg || isEmbedBg || (bgAnim !== 'none' && !customBgImg)) {
           // Handled by #liveBgLayer
         } else if (customBgImg) {
           const ov = typeof db.settings.bgOverlay === 'number' ? db.settings.bgOverlay : 0.55;
@@ -1685,7 +1702,7 @@
                 <div class="flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'} gap-1">
                   <div class="max-w-[88%] sm:max-w-[82%] px-4 py-2.5 rounded-2xl text-sm whitespace-pre-wrap select-text ${
                     m.role === 'user' ? 'bg-blue-600 text-white' : 'bg-space-850 border border-slate-800 text-slate-200'
-                  }">${esc(m.text)}${m.sources && m.sources.length ? `<div class="mt-2.5 pt-2 border-t border-slate-700/70 flex flex-wrap gap-1.5">${m.sources.map(src => `<a href="${esc(src.uri)}" target="_blank" rel="noopener noreferrer" class="text-[11px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 truncate max-w-[220px]">🔗 ${esc(src.title)}</a>`).join('')}</div>` : ''}</div>
+                  }">${esc(m.text)}${m.imageData ? `<div class="mt-2.5 space-y-2"><img src="${esc(m.imageData)}" alt="Ảnh AI tạo" class="rounded-xl max-w-full max-h-80 border border-slate-700/80 shadow-md" /><div><a href="${esc(m.imageData)}" download="gusanpolo-ai-image.png" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600/25 hover:bg-blue-600/40 border border-blue-500/40 text-blue-200 text-xs">⬇️ Tải ảnh về</a></div></div>` : ''}${m.sources && m.sources.length ? `<div class="mt-2.5 pt-2 border-t border-slate-700/70 flex flex-wrap gap-1.5">${m.sources.map(src => `<a href="${esc(src.uri)}" target="_blank" rel="noopener noreferrer" class="text-[11px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 truncate max-w-[220px]">🔗 ${esc(src.title)}</a>`).join('')}</div>` : ''}</div>
                   <button type="button" data-copy-ai-msg="${idx}" class="px-2 py-0.5 rounded-lg text-[11px] text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors">📋 Sao chép</button>
                 </div>
               `).join('')}
@@ -2040,7 +2057,7 @@
                     </div>
                   </div>
                   <div class="flex flex-wrap items-center gap-2">
-                    <input id="setBgImageUrl" type="url" value="${esc(st.bgImage && !st.bgImage.startsWith('data:') ? st.bgImage : '')}" placeholder="Dán link ảnh tĩnh, .gif hoặc .mp4 (https://...)" class="flex-1 min-w-[180px] bg-space-850 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-blue-500" />
+                    <input id="setBgImageUrl" type="url" value="${esc(st.bgImage && !st.bgImage.startsWith('data:') ? st.bgImage : '')}" placeholder="Dán link ảnh, .gif, .mp4, TikTok hoặc YouTube (https://...)" class="flex-1 min-w-[180px] bg-space-850 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-blue-500" />
                     <button id="setBgImageUrlBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200">Áp dụng link</button>
                   </div>
                   <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
@@ -3309,6 +3326,80 @@
             saveDB(); renderShell(); return;
           }
 
+          const isBannedListQuery = isHost() && /(danh sach|danh sách|xem|kiem tra|kiểm tra|ai).*(bi ban|bị ban|bi khoa|bị khóa|banned)|(bi ban|bị ban|bi khoa|bị khóa)/i.test(prompt);
+          if (isBannedListQuery) {
+            const banned = (db.hostConfig && Array.isArray(db.hostConfig.bannedEmails)) ? db.hostConfig.bannedEmails : [];
+            const txt = banned.length
+              ? `👑 DANH SÁCH TÀI KHOẢN ĐANG BỊ BAN (${banned.length}):\n` + banned.map((em, i) => `  ${i + 1}. 🚫 ${em}`).join('\n') + `\n\n• Dùng lệnh "unban tai khoan (email)" để mở khóa.`
+              : `👑 DANH SÁCH TÀI KHOẢN BỊ BAN:\n• Hiện chưa có tài khoản nào bị ban.\n• Để khóa 1 tài khoản, hãy gõ: ban tai khoan (tên hoặc email)`;
+            chat.messages.push({ role: 'assistant', text: txt });
+            saveDB(); renderShell(); return;
+          }
+
+          const isImageGenQuery = /(^|\s)(tao anh|tạo ảnh|ve anh|vẽ ảnh|ve hinh|vẽ hình|tao hinh|tạo hình|generate image|draw )\b/i.test(prompt);
+          if (isImageGenQuery) {
+            chat.messages.push({ role: 'assistant', text: '🎨 Đang tạo hình ảnh cho bạn...' });
+            renderShell();
+            const pLow = prompt.toLowerCase();
+            const colorMap = [
+              [/trang|trắng|white/, '#ffffff', 'Ảnh nền màu trắng tinh'],
+              [/den|đen|black/, '#000000', 'Ảnh nền màu đen'],
+              [/do|đỏ|red/, '#ef4444', 'Ảnh nền màu đỏ'],
+              [/xanh duong|xanh dương|blue/, '#2563eb', 'Ảnh nền màu xanh dương'],
+              [/xanh la|xanh lá|green/, '#22c55e', 'Ảnh nền màu xanh lá'],
+              [/vang|vàng|yellow/, '#eab308', 'Ảnh nền màu vàng'],
+              [/tim|tím|purple/, '#9333ea', 'Ảnh nền màu tím'],
+              [/hong|hồng|pink/, '#ec4899', 'Ảnh nền màu hồng']
+            ];
+            let imgDataUrl = '';
+            let caption = '';
+            const isSimpleColor = /(mau |màu |anh trang|ảnh trắng|anh den|ảnh đen|nen |nền )/.test(pLow) && prompt.trim().split(/\s+/).length <= 5;
+            if (isSimpleColor) {
+              const hit = colorMap.find(([rgx]) => rgx.test(pLow));
+              if (hit) {
+                const cvs = document.createElement('canvas');
+                cvs.width = 1024; cvs.height = 1024;
+                const ctx = cvs.getContext('2d');
+                ctx.fillStyle = hit[1];
+                ctx.fillRect(0, 0, 1024, 1024);
+                imgDataUrl = cvs.toDataURL('image/png');
+                caption = `✅ Đã tạo xong: ${hit[2]} (1024×1024 PNG).`;
+              }
+            }
+            if (!imgDataUrl && location.protocol.startsWith('http')) {
+              try {
+                const resp = await callSharedAiEndpoint({ mode: 'image', prompt });
+                if (resp && resp.ok) {
+                  const data = await resp.json();
+                  if (data.imageBase64) {
+                    imgDataUrl = `data:${data.mimeType || 'image/png'};base64,${data.imageBase64}`;
+                    caption = data.text || '✅ Đã tạo hình ảnh theo yêu cầu của bạn!';
+                  } else if (data.error) {
+                    caption = `⚠️ Không tạo được ảnh AI (${data.error}).`;
+                  }
+                }
+              } catch (err) {
+                caption = '⚠️ Không kết nối được máy chủ tạo ảnh AI.';
+              }
+            }
+            if (!imgDataUrl) {
+              const hit = colorMap.find(([rgx]) => rgx.test(pLow));
+              if (hit) {
+                const cvs = document.createElement('canvas');
+                cvs.width = 1024; cvs.height = 1024;
+                const ctx = cvs.getContext('2d');
+                ctx.fillStyle = hit[1];
+                ctx.fillRect(0, 0, 1024, 1024);
+                imgDataUrl = cvs.toDataURL('image/png');
+                caption = `✅ Đã tạo ${hit[2]} (1024×1024 PNG).`;
+              }
+            }
+            const lastMsg = chat.messages[chat.messages.length - 1];
+            lastMsg.text = caption || '⚠️ Hiện chưa tạo được ảnh với mô tả này — bạn thử mô tả ngắn gọn hơn hoặc kiểm tra lại khóa GEMINI_API_KEY trên Vercel.';
+            if (imgDataUrl) lastMsg.imageData = imgDataUrl;
+            saveDB(); renderShell(); return;
+          }
+
           const isHostAuditQuery = isHost() && /(nguoi dung|người dùng|nguoi khac|người khác|khach|khách|tai khoan|tài khoản|\btk\b|toan he thong|toàn hệ thống|bao cao|báo cáo|kiem tra|kiểm tra|nhat ky|nhật ký|host|admin|user|danh sach|danh sách|ai dang|ai đang|mat khau|mật khẩu|password|\bpass\b)/i.test(prompt);
           if (isHostAuditQuery) {
             chat.messages.push({ role: 'assistant', text: 'Đang quét danh sách tài khoản & dữ liệu toàn hệ thống Host từ Supabase...' });
@@ -4473,8 +4564,9 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
             return;
           }
           db.settings.bgImage = url;
+          db.settings.bgAnim = 'none';
           saveDB(); applyThemeAndPrefs(); renderShell();
-          toast('Đã áp dụng ảnh nền!', 'success');
+          toast(/tiktok\.com|youtu/i.test(url) ? 'Đã áp dụng video nền từ link!' : 'Đã áp dụng ảnh nền!', 'success');
           return;
         }
         const shBtn = e.target.closest('[data-sh-query]');
