@@ -472,6 +472,34 @@
         return Boolean(db && db.user && db.user.email && db.user.email.trim().toLowerCase() === HOST_EMAIL);
       }
 
+      async function copyTextToClipboard(text, msg = 'Đã sao chép vào bộ nhớ tạm!') {
+        const val = String(text ?? '');
+        if (!val) { toast('Không có nội dung để sao chép', 'warning'); return; }
+        let copied = false;
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(val);
+            copied = true;
+          }
+        } catch (e) {}
+        if (!copied) {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = val;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            ta.setSelectionRange(0, val.length);
+            copied = document.execCommand('copy');
+            document.body.removeChild(ta);
+          } catch (e) {}
+        }
+        toast(copied ? msg : 'Trình duyệt chặn tự sao chép — bạn hãy bôi đen để copy thủ công.', copied ? 'success' : 'warning');
+      }
+
       async function callSharedAiEndpoint(payloadObj) {
         const isNetlify = location.hostname.includes('netlify.app');
         const endpoints = isNetlify
@@ -1356,6 +1384,7 @@
                   <div class="flex flex-wrap items-center gap-1.5">
                     <button id="notePinBtn" class="px-2.5 py-1 rounded-lg text-xs ${active.pinned ? 'bg-indigo-600/30 text-indigo-300' : 'bg-space-850 text-slate-300'}"><i data-lucide="pin" class="w-3.5 h-3.5 inline"></i> Ghim</button>
                     <button id="noteStarBtn" class="px-2.5 py-1 rounded-lg text-xs ${active.starred ? 'bg-amber-500/20 text-amber-300' : 'bg-space-850 text-slate-300'}"><i data-lucide="star" class="w-3.5 h-3.5 inline"></i> Yêu thích</button>
+                    <button id="noteCopyBtn" class="px-2.5 py-1 rounded-lg text-xs bg-cyan-600/20 text-cyan-300 hover:bg-cyan-600/30" title="Sao chép nội dung ghi chú">📋 Sao chép</button>
                     <button id="noteExportMdBtn" class="px-2.5 py-1 rounded-lg text-xs bg-emerald-600/20 text-emerald-300 hover:bg-emerald-600/30" title="Tải về file Markdown">Xuất .md</button>
                     <button id="noteExportPdfBtn" class="px-2.5 py-1 rounded-lg text-xs bg-purple-600/20 text-purple-300 hover:bg-purple-600/30" title="In hoặc lưu thành PDF">In / PDF</button>
                     <button id="noteSaveSnapshotBtn" class="px-2.5 py-1 rounded-lg text-xs bg-blue-600/20 text-blue-300 hover:bg-blue-600/30">Lưu phiên bản</button>
@@ -1544,6 +1573,7 @@
                 <button id="aiWebSearchToggleBtn" class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap flex items-center gap-1.5 transition-colors ${(db.settings.aiWebSearch !== false) ? 'bg-emerald-600/20 border border-emerald-500/40 text-emerald-300' : 'bg-space-850 border border-slate-700 text-slate-400'}" title="Bật/tắt tìm kiếm thông tin thực tế trên Google">
                   <i data-lucide="globe" class="w-3.5 h-3.5 shrink-0"></i> Tìm kiếm Web
                 </button>
+                <button id="aiCopyAllBtn" class="px-2.5 py-1.5 rounded-xl bg-cyan-600/20 border border-cyan-500/30 text-xs text-cyan-300 whitespace-nowrap hover:bg-cyan-600/30" title="Sao chép toàn bộ hội thoại">📋 Sao chép</button>
                 <button id="aiExportMdBtn" class="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-xs text-emerald-300 whitespace-nowrap hover:bg-emerald-600/30">Xuất .md</button>
                 <button id="aiExportPdfBtn" class="px-2.5 py-1.5 rounded-xl bg-blue-600/20 border border-blue-500/30 text-xs text-blue-300 whitespace-nowrap hover:bg-blue-600/30">In / PDF</button>
                 <button id="aiPermsBtn" class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-space-850 border border-slate-700 text-xs text-slate-300 whitespace-nowrap hover:text-white">Quyền AI</button>
@@ -1562,11 +1592,12 @@
 
             <!-- Chat Messages -->
             <div id="aiMessagesBox" class="flex-1 min-h-[180px] max-h-[calc(100dvh-430px)] sm:max-h-[calc(100vh-300px)] bg-space-900/90 border border-slate-800 rounded-2xl p-3 sm:p-4 overflow-y-auto space-y-3 scrollbar-thin">
-              ${chat.messages.map(m => `
-                <div class="flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}">
-                  <div class="max-w-[82%] px-4 py-2.5 rounded-2xl text-sm whitespace-pre-wrap ${
+              ${chat.messages.map((m, idx) => `
+                <div class="flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'} gap-1">
+                  <div class="max-w-[88%] sm:max-w-[82%] px-4 py-2.5 rounded-2xl text-sm whitespace-pre-wrap select-text ${
                     m.role === 'user' ? 'bg-blue-600 text-white' : 'bg-space-850 border border-slate-800 text-slate-200'
                   }">${esc(m.text)}${m.sources && m.sources.length ? `<div class="mt-2.5 pt-2 border-t border-slate-700/70 flex flex-wrap gap-1.5">${m.sources.map(src => `<a href="${esc(src.uri)}" target="_blank" rel="noopener noreferrer" class="text-[11px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 truncate max-w-[220px]">🔗 ${esc(src.title)}</a>`).join('')}</div>` : ''}</div>
+                  <button type="button" data-copy-ai-msg="${idx}" class="px-2 py-0.5 rounded-lg text-[11px] text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors">📋 Sao chép</button>
                 </div>
               `).join('')}
               <div id="aiChatBottomAnchor"></div>
@@ -2815,6 +2846,31 @@
           if (aiQ) {
             document.getElementById('aiPromptInput').value = aiQ.dataset.aiQuick;
             document.getElementById('aiChatForm').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+            return;
+          }
+          const copyAiBtn = e.target.closest('[data-copy-ai-msg]');
+          if (copyAiBtn) {
+            const chat = db.aiChats.find(c => c.id === ui.activeAiChatId) || db.aiChats[0];
+            const msgIdx = Number(copyAiBtn.dataset.copyAiMsg);
+            if (chat && chat.messages[msgIdx]) {
+              copyTextToClipboard(chat.messages[msgIdx].text, 'Đã sao chép tin nhắn!');
+            }
+            return;
+          }
+          if (e.target.closest('#aiCopyAllBtn')) {
+            const chat = db.aiChats.find(c => c.id === ui.activeAiChatId) || db.aiChats[0];
+            if (chat && chat.messages.length) {
+              const allText = chat.messages.map(m => `${m.role === 'user' ? 'Bạn' : 'AI Gusan'}:\n${m.text}`).join('\n\n');
+              copyTextToClipboard(allText, 'Đã sao chép toàn bộ hội thoại!');
+            }
+            return;
+          }
+          if (e.target.closest('#noteCopyBtn')) {
+            const active = db.notes.find(n => n.id === ui.activeNoteId);
+            if (active) {
+              const content = [active.title, active.body].filter(Boolean).join('\n\n');
+              copyTextToClipboard(content, 'Đã sao chép nội dung ghi chú!');
+            }
             return;
           }
           if (e.target.closest('#aiWebSearchToggleBtn')) {
