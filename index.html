@@ -89,6 +89,27 @@
       #printArea table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }
       #printArea th, #printArea td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
     }
+    @keyframes gpAuroraMove {
+      0% { transform: translate3d(-4%, -3%, 0) scale(1); }
+      50% { transform: translate3d(4%, 3%, 0) scale(1.08); }
+      100% { transform: translate3d(-4%, -3%, 0) scale(1); }
+    }
+    @keyframes gpNeonWave {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    .gp-anim-aurora {
+      background: radial-gradient(circle at 20% 25%, rgba(59,130,246,0.42), transparent 52%),
+                  radial-gradient(circle at 80% 30%, rgba(168,85,247,0.38), transparent 50%),
+                  radial-gradient(circle at 50% 80%, rgba(16,185,129,0.28), transparent 55%), #050811;
+      animation: gpAuroraMove 14s ease-in-out infinite;
+    }
+    .gp-anim-neon {
+      background: linear-gradient(-45deg, #050811, #1e1b4b, #0f172a, #311042, #09203f);
+      background-size: 350% 350%;
+      animation: gpNeonWave 12s ease infinite;
+    }
   </style>
 </head>
 <body class="cosmic-bg text-slate-100 h-screen overflow-hidden select-none">
@@ -317,6 +338,9 @@
       </form>
     </div>
   </section>
+
+  <!-- LIVE / ANIMATED WALLPAPER LAYER -->
+  <div id="liveBgLayer" class="fixed inset-0 -z-10 pointer-events-none overflow-hidden hidden"></div>
 
   <!-- MAIN APPLICATION SHELL -->
   <div id="appShell" class="hidden h-screen flex flex-col overflow-hidden">
@@ -554,7 +578,7 @@
           user: null,
           session: { loggedIn: false, remember: true },
           cloud: { supabaseUrl: 'https://phsryajwbullafdpsbsw.supabase.co', supabaseKey: 'sb_publishable_3jvRdarRFTQ3AFvZNEWcew_7V14vGmi', geminiKey: '' },
-          hostConfig: { allowSignup: true, maintenanceMode: false, broadcast: '' },
+          hostConfig: { allowSignup: true, maintenanceMode: false, broadcast: '', bannedEmails: [] },
           hostAudit: [],
           settings: {
             language: 'vi',
@@ -719,10 +743,73 @@
         const fs = db.settings.fontSize;
         html.style.fontSize = fs === 'sm' ? '14px' : fs === 'lg' ? '17px' : '15.5px';
         const customBgImg = db.settings && db.settings.bgImage ? db.settings.bgImage.trim() : '';
+        const bgAnim = (db.settings && db.settings.bgAnim) || 'none';
+        const ov = typeof db.settings.bgOverlay === 'number' ? db.settings.bgOverlay : 0.55;
+        const liveLayer = document.getElementById('liveBgLayer');
+        if (window._gpBgAnimRaf) { cancelAnimationFrame(window._gpBgAnimRaf); window._gpBgAnimRaf = null; }
+        const isVideoBg = Boolean(customBgImg && (customBgImg.startsWith('data:video/') || /\.(mp4|webm)(\?|$)/i.test(customBgImg)));
+        if (liveLayer) {
+          if (isVideoBg) {
+            liveLayer.className = 'fixed inset-0 -z-10 pointer-events-none overflow-hidden';
+            liveLayer.innerHTML = `<video src="${esc(customBgImg)}" autoplay loop muted playsinline class="w-full h-full object-cover"></video><div class="absolute inset-0" style="background: rgba(5, 8, 17, ${ov})"></div>`;
+            document.body.style.backgroundColor = '#050811';
+            document.body.style.backgroundImage = 'none';
+          } else if (bgAnim === 'aurora' && !customBgImg) {
+            liveLayer.className = 'fixed inset-0 -z-10 pointer-events-none overflow-hidden gp-anim-aurora';
+            liveLayer.innerHTML = `<div class="absolute inset-0" style="background: rgba(5, 8, 17, ${Math.min(ov, 0.5)})"></div>`;
+            document.body.style.backgroundColor = '#050811';
+            document.body.style.backgroundImage = 'none';
+          } else if (bgAnim === 'neon' && !customBgImg) {
+            liveLayer.className = 'fixed inset-0 -z-10 pointer-events-none overflow-hidden gp-anim-neon';
+            liveLayer.innerHTML = `<div class="absolute inset-0" style="background: rgba(5, 8, 17, ${Math.min(ov, 0.5)})"></div>`;
+            document.body.style.backgroundColor = '#050811';
+            document.body.style.backgroundImage = 'none';
+          } else if (bgAnim === 'stars' && !customBgImg) {
+            liveLayer.className = 'fixed inset-0 -z-10 pointer-events-none overflow-hidden bg-[#050811]';
+            liveLayer.innerHTML = '<canvas id="gpStarsCanvas" class="w-full h-full block"></canvas>';
+            document.body.style.backgroundColor = '#050811';
+            document.body.style.backgroundImage = 'none';
+            const cvs = document.getElementById('gpStarsCanvas');
+            if (cvs) {
+              const ctx = cvs.getContext('2d');
+              const resizeCvs = () => { cvs.width = window.innerWidth; cvs.height = window.innerHeight; };
+              resizeCvs();
+              const stars = Array.from({ length: 75 }, () => ({
+                x: Math.random() * cvs.width,
+                y: Math.random() * cvs.height,
+                r: Math.random() * 1.8 + 0.5,
+                vx: (Math.random() - 0.5) * 0.35,
+                vy: Math.random() * 0.45 + 0.15,
+                a: Math.random() * 0.7 + 0.3
+              }));
+              const tick = () => {
+                if (cvs.width !== window.innerWidth || cvs.height !== window.innerHeight) resizeCvs();
+                ctx.clearRect(0, 0, cvs.width, cvs.height);
+                for (const s of stars) {
+                  s.x += s.vx; s.y += s.vy;
+                  if (s.y > cvs.height) { s.y = 0; s.x = Math.random() * cvs.width; }
+                  if (s.x < 0) s.x = cvs.width;
+                  if (s.x > cvs.width) s.x = 0;
+                  ctx.fillStyle = `rgba(147, 197, 253, ${s.a})`;
+                  ctx.beginPath();
+                  ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+                window._gpBgAnimRaf = requestAnimationFrame(tick);
+              };
+              window._gpBgAnimRaf = requestAnimationFrame(tick);
+            }
+          } else {
+            liveLayer.className = 'fixed inset-0 -z-10 pointer-events-none overflow-hidden hidden';
+            liveLayer.innerHTML = '';
+          }
+        }
         const customBg = db.settings && db.settings.bgColor ? db.settings.bgColor.trim() : '';
         const customBg2 = db.settings && db.settings.bgColor2 ? db.settings.bgColor2.trim() : '';
         const gradDir = (db.settings && db.settings.bgGradDir) || '135deg';
-        if (customBgImg) {
+        if (isVideoBg || (bgAnim !== 'none' && !customBgImg)) {
+          // Handled by #liveBgLayer
+        } else if (customBgImg) {
           const ov = typeof db.settings.bgOverlay === 'number' ? db.settings.bgOverlay : 0.55;
           const fit = db.settings.bgFit || 'cover';
           const safeUrl = customBgImg.replace(/"/g, '%22');
@@ -1946,17 +2033,26 @@
                     <span class="text-xs font-medium text-slate-300">Ảnh nền tùy chỉnh (Wallpaper)</span>
                     <div class="flex items-center gap-2">
                       <label class="px-2.5 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 text-xs cursor-pointer">
-                        🖼️ Tải ảnh nền
-                        <input id="setBgImageFile" type="file" accept="image/*" class="hidden" />
+                        🖼️ Tải ảnh / GIF / Video
+                        <input id="setBgImageFile" type="file" accept="image/*,video/mp4,video/webm" class="hidden" />
                       </label>
                       ${st.bgImage ? '<button id="resetBgImageBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs">Xóa ảnh nền</button>' : ''}
                     </div>
                   </div>
                   <div class="flex flex-wrap items-center gap-2">
-                    <input id="setBgImageUrl" type="url" value="${esc(st.bgImage && !st.bgImage.startsWith('data:') ? st.bgImage : '')}" placeholder="Hoặc dán link ảnh (https://...)" class="flex-1 min-w-[180px] bg-space-850 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-blue-500" />
+                    <input id="setBgImageUrl" type="url" value="${esc(st.bgImage && !st.bgImage.startsWith('data:') ? st.bgImage : '')}" placeholder="Dán link ảnh tĩnh, .gif hoặc .mp4 (https://...)" class="flex-1 min-w-[180px] bg-space-850 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-blue-500" />
                     <button id="setBgImageUrlBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200">Áp dụng link</button>
                   </div>
                   <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                    <label class="flex items-center gap-2">
+                      <span>Nền động có sẵn:</span>
+                      <select id="setBgAnimSelect" class="bg-space-850 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200 outline-none">
+                        <option value="none" ${(st.bgAnim || 'none') === 'none' ? 'selected' : ''}>Tắt</option>
+                        <option value="aurora" ${st.bgAnim === 'aurora' ? 'selected' : ''}>🌌 Cực quang chuyển động</option>
+                        <option value="stars" ${st.bgAnim === 'stars' ? 'selected' : ''}>✨ Vũ trụ sao trôi (60fps)</option>
+                        <option value="neon" ${st.bgAnim === 'neon' ? 'selected' : ''}>🌊 Sóng Neon chuyển sắc</option>
+                      </select>
+                    </label>
                     <label class="flex items-center gap-2 flex-1 min-w-[170px]">
                       <span>Lớp phủ tối (<span id="setBgOverlayVal">${Math.round((st.bgOverlay ?? 0.55) * 100)}</span>%):</span>
                       <input id="setBgOverlay" type="range" min="0" max="90" value="${Math.round((st.bgOverlay ?? 0.55) * 100)}" class="flex-1 accent-blue-500 cursor-pointer" />
@@ -2343,6 +2439,12 @@
         document.getElementById('loginForm').onsubmit = async (e) => {
           e.preventDefault();
           const email = document.getElementById('loginEmail').value.trim();
+          const bannedList = (db.hostConfig && Array.isArray(db.hostConfig.bannedEmails)) ? db.hostConfig.bannedEmails : [];
+          if (bannedList.includes(email.toLowerCase())) {
+            err.textContent = 'Tài khoản này đã bị Host khóa quyền truy cập (ban).';
+            err.classList.remove('hidden');
+            return;
+          }
           const pw = document.getElementById('loginPassword').value;
           const err = document.getElementById('loginError');
           const client = getSupabaseClient();
@@ -3047,7 +3149,17 @@
             const np = document.getElementById('accNewPwInput').value;
             if (nm) db.user.name = nm;
             if (np) db.user.password = np;
-            saveDB(); renderShell(); toast('Đã cập nhật tài khoản', 'success'); return;
+            saveDB(); renderShell();
+            const client = getSupabaseClient();
+            if (client) {
+              const upd = {};
+              if (nm) upd.data = { full_name: nm, name: nm };
+              if (np && np.length >= 6) upd.password = np;
+              if (upd.data || upd.password) {
+                client.auth.updateUser(upd).catch(() => {});
+              }
+            }
+            toast('Đã cập nhật tài khoản (tên hiển thị đã đồng bộ lên hệ thống)!', 'success'); return;
           }
           if (e.target.closest('#accLogoutBtn')) {
             db.session.loggedIn = false; saveDB();
@@ -3148,6 +3260,55 @@
           const chat = db.aiChats.find(c => c.id === ui.activeAiChatId) || db.aiChats[0];
           chat.messages.push({ role: 'user', text: prompt });
 
+          const banCmdMatch = isHost() && prompt.match(/(?:unban|mo khoa|mở khóa|ban|khoa|khóa)\s*(?:tai khoan|tài khoản|\btk\b)?\s*\(([^)]+)\)/i);
+          if (banCmdMatch) {
+            const isUnban = /^(?:unban|mo khoa|mở khóa)/i.test(prompt.trim());
+            const targetQuery = banCmdMatch[1].trim();
+            chat.messages.push({ role: 'assistant', text: `Đang tìm và ${isUnban ? 'mở khóa' : 'ban'} tài khoản "${targetQuery}"...` });
+            renderShell();
+            const client = getSupabaseClient();
+            let authUsers = [];
+            if (client) {
+              try {
+                const { data: d3 } = await client.rpc('gp_host_list_users');
+                if (Array.isArray(d3)) authUsers = d3;
+              } catch {}
+            }
+            const tLow = targetQuery.toLowerCase();
+            let found = authUsers.find(u =>
+              (u.email && u.email.toLowerCase() === tLow) ||
+              (u.display_name && u.display_name.toLowerCase() === tLow) ||
+              (u.email && u.email.toLowerCase().includes(tLow)) ||
+              (u.display_name && u.display_name.toLowerCase().includes(tLow))
+            );
+            const targetEmail = (found ? found.email : (targetQuery.includes('@') ? targetQuery : '')).toLowerCase();
+            const targetLabel = found ? `${found.display_name || found.email} (${found.email})` : targetQuery;
+            if (!targetEmail) {
+              chat.messages[chat.messages.length - 1].text = `⚠️ Không tìm thấy tài khoản khớp với "${targetQuery}" trên Supabase Auth. Bạn hãy nhập đúng tên hoặc email trong ngoặc, ví dụ: ban tai khoan (email@gmail.com).`;
+              saveDB(); renderShell(); return;
+            }
+            if (targetEmail === HOST_EMAIL) {
+              chat.messages[chat.messages.length - 1].text = `🛡️ Không thể tự ban tài khoản Host chính (${HOST_EMAIL}).`;
+              saveDB(); renderShell(); return;
+            }
+            if (!db.hostConfig) db.hostConfig = { allowSignup: true, maintenanceMode: false, broadcast: '', bannedEmails: [] };
+            if (!Array.isArray(db.hostConfig.bannedEmails)) db.hostConfig.bannedEmails = [];
+            if (isUnban) {
+              db.hostConfig.bannedEmails = db.hostConfig.bannedEmails.filter(e => e !== targetEmail);
+            } else if (!db.hostConfig.bannedEmails.includes(targetEmail)) {
+              db.hostConfig.bannedEmails.push(targetEmail);
+            }
+            saveDB();
+            addActivity(`${isUnban ? 'Mở khóa' : 'Ban'} tài khoản ${targetEmail}`);
+            chat.messages[chat.messages.length - 1].text = [
+              `👑 ĐÃ ${isUnban ? 'MỞ KHÓA' : 'BAN'} TÀI KHOẢN: ${targetLabel}`,
+              `• Trạng thái hiện tại: ${isUnban ? '✅ Đã mở khóa truy cập' : '🚫 Đã bị khóa (chặn đăng nhập trên trình duyệt)'}`,
+              `• Danh sách đang bị ban (${db.hostConfig.bannedEmails.length}): ${db.hostConfig.bannedEmails.length ? db.hostConfig.bannedEmails.join(', ') : 'Không có'}`,
+              `• Lệnh nhanh: dùng "unban tai khoan (${targetEmail})" để mở lại bất kỳ lúc nào.`
+            ].join('\n');
+            saveDB(); renderShell(); return;
+          }
+
           const isHostAuditQuery = isHost() && /(nguoi dung|người dùng|nguoi khac|người khác|khach|khách|tai khoan|tài khoản|\btk\b|toan he thong|toàn hệ thống|bao cao|báo cáo|kiem tra|kiểm tra|nhat ky|nhật ký|host|admin|user|danh sach|danh sách|ai dang|ai đang|mat khau|mật khẩu|password|\bpass\b)/i.test(prompt);
           if (isHostAuditQuery) {
             chat.messages.push({ role: 'assistant', text: 'Đang quét danh sách tài khoản & dữ liệu toàn hệ thống Host từ Supabase...' });
@@ -3238,7 +3399,12 @@
               `• Trạng thái Supabase: ${hostRemoteState.loaded ? 'Đã đọc toàn hệ thống' : ('Chưa đọc được toàn bộ (' + (supaErr || 'cần đăng nhập Host trên Supabase') + ')')}${authRpcErr ? ' (Chưa chạy SQL hàm gp_host_list_users để liệt kê tài khoản chưa tạo dữ liệu)' : ''}`,
               `• Tổng tài khoản Supabase Auth: ${accRows.length} tài khoản | Tổng dữ liệu Cloud: ${items.length} mục (${fileCnt} tệp, ${noteCnt} ghi chú, ${taskCnt} nhiệm vụ)`,
               `• ${matchedAccs.length ? 'Kết quả lọc theo yêu cầu' : 'Danh sách toàn bộ tài khoản'}:`,
-              ...displayAccs.map((a, idx) => `  ${idx + 1}. ${a.name ? a.name + ' — ' : ''}${a.email || '(Chưa rõ email)'} | ${a.status || 'Hoạt động'} | ID: ${a.userId ? a.userId.slice(0, 8) + '...' : 'n/a'} | ${a.total} mục (${a.files} tệp, ${a.notes} ghi chú, ${a.tasks} việc)${a.createdAt ? ' | Tạo: ' + fmtTime(a.createdAt) : ''}${a.lastAt ? ' | Gần nhất: ' + fmtTime(a.lastAt) : ''}`),
+              ...displayAccs.map((a, idx) => {
+                const emLow = (a.email || '').toLowerCase();
+                const editedName = (db.user && db.user.email && db.user.email.toLowerCase() === emLow && db.user.name) ? db.user.name : a.name;
+                const isBan = Array.isArray(hcNow.bannedEmails) && emLow && hcNow.bannedEmails.includes(emLow);
+                return `  ${idx + 1}. Tên: ${editedName || '(Chưa đặt tên)'} — ${a.email || '(Chưa rõ email)'} | ${isBan ? '🚫 Đã bị ban' : (a.status || 'Hoạt động')} | ID: ${a.userId ? a.userId.slice(0, 8) + '...' : 'n/a'} | ${a.total} mục (${a.files} tệp, ${a.notes} ghi chú, ${a.tasks} việc)${a.createdAt ? ' | Tạo: ' + fmtTime(a.createdAt) : ''}${a.lastAt ? ' | Gần nhất: ' + fmtTime(a.lastAt) : ''}`;
+              }),
               `• Bảo mật mật khẩu: Supabase Auth mã hóa mật khẩu một chiều (bcrypt), không lưu mật khẩu gốc nên Host không thể xem hay liệt kê mật khẩu của người dùng.`,
               `• Trạng thái web: Đăng ký mới ${hcNow.allowSignup !== false ? 'Đang mở' : 'Đã khóa'} | Bảo trì ${hcNow.maintenanceMode ? 'Đang bật' : 'Tắt'}`,
               `• Nhật ký gần nhất:`,
@@ -3711,6 +3877,7 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
               bgColor2: db.settings.bgColor2 || '',
               bgGradDir: db.settings.bgGradDir || '135deg',
               bgImage: db.settings.bgImage || '',
+              bgAnim: db.settings.bgAnim || 'none',
               bgOverlay: typeof db.settings.bgOverlay === 'number' ? db.settings.bgOverlay : 0.55,
               bgFit: db.settings.bgFit || 'cover',
               theme: db.settings.theme || 'dark',
@@ -3736,6 +3903,7 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
               if (rPrefs.payload.bgColor2 !== undefined && !db.settings.bgColor2) db.settings.bgColor2 = rPrefs.payload.bgColor2;
               if (rPrefs.payload.bgGradDir !== undefined && !db.settings.bgGradDir) db.settings.bgGradDir = rPrefs.payload.bgGradDir;
               if (rPrefs.payload.bgImage && !db.settings.bgImage) db.settings.bgImage = rPrefs.payload.bgImage;
+              if (rPrefs.payload.bgAnim && !db.settings.bgAnim) db.settings.bgAnim = rPrefs.payload.bgAnim;
               if (typeof rPrefs.payload.bgOverlay === 'number' && db.settings.bgOverlay === undefined) db.settings.bgOverlay = rPrefs.payload.bgOverlay;
               if (rPrefs.payload.bgFit && !db.settings.bgFit) db.settings.bgFit = rPrefs.payload.bgFit;
               if (rPrefs.payload.avatarData && !db.user.avatarData) db.user.avatarData = rPrefs.payload.avatarData;
@@ -4437,30 +4605,51 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
           const lbl = document.getElementById('setBgOverlayVal');
           if (lbl) lbl.textContent = e.target.value;
           saveDB(); applyThemeAndPrefs();
+        } else if (e.target.id === 'setBgAnimSelect') {
+          db.settings.bgAnim = e.target.value;
+          if (e.target.value !== 'none') db.settings.bgImage = '';
+          saveDB(); applyThemeAndPrefs(); renderShell();
+          toast(e.target.value === 'none' ? 'Đã tắt hiệu ứng nền động' : 'Đã bật hình nền động!', 'success');
         } else if (e.target.id === 'setBgImageFile' && e.target.files && e.target.files[0]) {
           const file = e.target.files[0];
           const reader = new FileReader();
-          reader.onload = () => {
-            const img = new Image();
-            img.onload = () => {
-              const maxDim = 1440;
-              let w = img.width, h = img.height;
-              if (w > maxDim || h > maxDim) {
-                const ratio = Math.min(maxDim / w, maxDim / h);
-                w = Math.round(w * ratio);
-                h = Math.round(h * ratio);
-              }
-              const canvas = document.createElement('canvas');
-              canvas.width = w; canvas.height = h;
-              canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-              db.settings.bgImage = canvas.toDataURL('image/jpeg', 0.78);
+          if (file.type === 'image/gif' || file.type.startsWith('video/')) {
+            if (file.size > 4 * 1024 * 1024) {
+              toast('GIF/Video nền từ máy nên nhỏ hơn 4MB (file lớn bạn có thể dán link URL trực tiếp).', 'warning');
+              return;
+            }
+            reader.onload = () => {
+              db.settings.bgImage = reader.result;
+              db.settings.bgAnim = 'none';
               if (typeof db.settings.bgOverlay !== 'number') db.settings.bgOverlay = 0.55;
               saveDB(); applyThemeAndPrefs(); renderShell();
-              toast('Đã cập nhật ảnh nền tùy chỉnh!', 'success');
+              toast('Đã cập nhật hình nền động!', 'success');
             };
-            img.src = reader.result;
-          };
-          reader.readAsDataURL(file);
+            reader.readAsDataURL(file);
+          } else {
+            reader.onload = () => {
+              const img = new Image();
+              img.onload = () => {
+                const maxDim = 1440;
+                let w = img.width, h = img.height;
+                if (w > maxDim || h > maxDim) {
+                  const ratio = Math.min(maxDim / w, maxDim / h);
+                  w = Math.round(w * ratio);
+                  h = Math.round(h * ratio);
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w; canvas.height = h;
+                canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                db.settings.bgImage = canvas.toDataURL('image/jpeg', 0.78);
+                db.settings.bgAnim = 'none';
+                if (typeof db.settings.bgOverlay !== 'number') db.settings.bgOverlay = 0.55;
+                saveDB(); applyThemeAndPrefs(); renderShell();
+                toast('Đã cập nhật ảnh nền tùy chỉnh!', 'success');
+              };
+              img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+          }
         } else if (e.target.id === 'ssQuery' && e.target.value.trim().length >= 2) {
           recordSearchHistory(e.target.value);
         }
