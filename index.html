@@ -2383,27 +2383,85 @@
         };
 
         document.getElementById('forgotPwBtn').onclick = () => {
-          if (!db.user) {
-            toast('Chưa có tài khoản nào trên trình duyệt này. Vui lòng đăng ký mới.', 'error');
-            return;
-          }
+          const preEmail = (document.getElementById('loginEmail')?.value || db.user?.email || '').trim();
           openModal(`
-            <div class="p-5 space-y-3 text-xs">
-              <div class="flex justify-between items-center"><h3 class="font-semibold text-sm text-white">Đặt lại mật khẩu</h3><button id="mC" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div>
-              <p class="text-slate-300">Tài khoản: <strong class="text-blue-400">${esc(db.user.email)}</strong></p>
-              <input id="resetNewPw" type="password" placeholder="Nhập mật khẩu mới..." class="w-full px-3 py-2 bg-space-850 border border-slate-700 rounded-xl text-white outline-none" />
-              <div class="flex justify-end gap-2"><button id="mCancel" class="px-3 py-1.5 text-slate-400">Hủy</button><button id="mSavePw" class="px-4 py-1.5 bg-blue-600 text-white rounded-xl font-medium">Cập nhật</button></div>
+            <div class="p-5 space-y-3.5 text-xs">
+              <div class="flex justify-between items-center">
+                <h3 class="font-semibold text-sm text-white">Quên mật khẩu — Xác thực OTP</h3>
+                <button id="mC" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+              </div>
+              <p class="text-slate-400">Nhập email tài khoản của bạn để nhận mã OTP 6 số (hoặc link xác nhận) và tự đặt lại mật khẩu mới.</p>
+              <div id="fpStep1" class="space-y-2.5">
+                <input id="fpEmailInput" type="email" value="${esc(preEmail)}" placeholder="Nhập email tài khoản..." class="w-full px-3 py-2 bg-space-850 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500" />
+                <div class="flex justify-end gap-2">
+                  <button id="mCancel" type="button" class="px-3 py-1.5 text-slate-400">Hủy</button>
+                  <button id="fpSendOtpBtn" type="button" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-medium">Gửi mã OTP</button>
+                </div>
+              </div>
+              <div id="fpStep2" class="hidden space-y-2.5">
+                <p class="text-emerald-300 text-[11px] bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-2.5">Đã gửi yêu cầu xác thực tới <strong id="fpSentEmailLbl"></strong>. Hãy kiểm tra hộp thư (cả mục Spam) để lấy mã OTP 6 số.</p>
+                <input id="fpOtpInput" type="text" inputmode="numeric" maxlength="8" placeholder="Nhập mã OTP (6 số)..." class="w-full px-3 py-2 bg-space-850 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500 tracking-widest" />
+                <input id="fpNewPwInput" type="password" placeholder="Mật khẩu mới (ít nhất 6 ký tự)..." class="w-full px-3 py-2 bg-space-850 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500" />
+                <input id="fpConfirmPwInput" type="password" placeholder="Nhập lại mật khẩu mới..." class="w-full px-3 py-2 bg-space-850 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500" />
+                <div class="flex items-center justify-between gap-2 pt-1">
+                  <button id="fpResendBtn" type="button" class="text-blue-400 hover:underline">Gửi lại OTP</button>
+                  <div class="flex gap-2">
+                    <button id="mCancel2" type="button" class="px-3 py-1.5 text-slate-400">Hủy</button>
+                    <button id="fpVerifyBtn" type="button" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-medium">Xác nhận &amp; Đổi mật khẩu</button>
+                  </div>
+                </div>
+              </div>
             </div>
           `);
           document.getElementById('mC').onclick = closeModal;
           document.getElementById('mCancel').onclick = closeModal;
-          document.getElementById('mSavePw').onclick = () => {
-            const np = document.getElementById('resetNewPw').value;
+          document.getElementById('mCancel2').onclick = closeModal;
+          let targetEmail = '';
+          const sendRecovery = async () => {
+            const em = (document.getElementById('fpEmailInput').value || '').trim();
+            if (!em || !em.includes('@')) { toast('Vui lòng nhập email hợp lệ.', 'warning'); return; }
+            const client = getSupabaseClient();
+            if (!client) { toast('Chưa kết nối Supabase.', 'error'); return; }
+            const btn = document.getElementById('fpSendOtpBtn');
+            btn.disabled = true; btn.textContent = 'Đang gửi...';
+            const { error } = await client.auth.resetPasswordForEmail(em, { redirectTo: window.location.origin });
+            btn.disabled = false; btn.textContent = 'Gửi mã OTP';
+            if (error) { toast('Lỗi gửi OTP: ' + error.message, 'error'); return; }
+            targetEmail = em;
+            document.getElementById('fpSentEmailLbl').textContent = em;
+            document.getElementById('fpStep1').classList.add('hidden');
+            document.getElementById('fpStep2').classList.remove('hidden');
+            toast('Đã gửi mã OTP đặt lại mật khẩu về email!', 'success');
+          };
+          document.getElementById('fpSendOtpBtn').onclick = sendRecovery;
+          document.getElementById('fpResendBtn').onclick = sendRecovery;
+          document.getElementById('fpVerifyBtn').onclick = async () => {
+            const otp = (document.getElementById('fpOtpInput').value || '').trim();
+            const np = document.getElementById('fpNewPwInput').value;
+            const cp = document.getElementById('fpConfirmPwInput').value;
+            if (!otp || otp.length < 6) { toast('Vui lòng nhập đúng mã OTP từ email.', 'warning'); return; }
             if (!np || np.length < 6) { toast('Mật khẩu mới cần ít nhất 6 ký tự.', 'error'); return; }
-            db.user.password = np;
-            saveDB();
+            if (np !== cp) { toast('Mật khẩu xác nhận không khớp.', 'error'); return; }
+            const client = getSupabaseClient();
+            if (!client) { toast('Chưa kết nối Supabase.', 'error'); return; }
+            const vBtn = document.getElementById('fpVerifyBtn');
+            vBtn.disabled = true; vBtn.textContent = 'Đang xác thực...';
+            const { error: vErr } = await client.auth.verifyOtp({ email: targetEmail, token: otp, type: 'recovery' });
+            if (vErr) {
+              vBtn.disabled = false; vBtn.textContent = 'Xác nhận & Đổi mật khẩu';
+              toast('Mã OTP không đúng hoặc đã hết hạn: ' + vErr.message, 'error');
+              return;
+            }
+            const { error: uErr } = await client.auth.updateUser({ password: np });
+            vBtn.disabled = false; vBtn.textContent = 'Xác nhận & Đổi mật khẩu';
+            if (uErr) { toast('Không thể đổi mật khẩu: ' + uErr.message, 'error'); return; }
+            if (db.user && db.user.email && db.user.email.toLowerCase() === targetEmail.toLowerCase()) {
+              db.user.password = np;
+              saveDB();
+            }
+            addActivity(`Đặt lại mật khẩu qua OTP (${targetEmail})`);
             closeModal();
-            toast('Đã đặt lại mật khẩu thành công!', 'success');
+            toast('Đã xác thực OTP và đổi mật khẩu thành công! Bạn có thể đăng nhập ngay.', 'success');
           };
         };
 
@@ -3589,7 +3647,36 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
       function getSupabaseClient() {
         if (!db.cloud || !db.cloud.supabaseUrl || !db.cloud.supabaseKey || !window.supabase) return null;
         try {
-          if (!supaClient) supaClient = window.supabase.createClient(db.cloud.supabaseUrl, db.cloud.supabaseKey);
+          if (!supaClient) {
+            supaClient = window.supabase.createClient(db.cloud.supabaseUrl, db.cloud.supabaseKey);
+            supaClient.auth.onAuthStateChange((event) => {
+              if (event === 'PASSWORD_RECOVERY') {
+                setTimeout(() => {
+                  openModal(`
+                    <div class="p-5 space-y-3 text-xs">
+                      <div class="flex justify-between items-center"><h3 class="font-semibold text-sm text-white">Đặt mật khẩu mới</h3><button id="mC" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div>
+                      <p class="text-slate-300">Phiên khôi phục tài khoản đã được xác thực. Hãy nhập mật khẩu mới của bạn:</p>
+                      <input id="recNewPw" type="password" placeholder="Mật khẩu mới (ít nhất 6 ký tự)..." class="w-full px-3 py-2 bg-space-850 border border-slate-700 rounded-xl text-white outline-none" />
+                      <input id="recConfirmPw" type="password" placeholder="Nhập lại mật khẩu mới..." class="w-full px-3 py-2 bg-space-850 border border-slate-700 rounded-xl text-white outline-none" />
+                      <div class="flex justify-end gap-2"><button id="mCancel" class="px-3 py-1.5 text-slate-400">Hủy</button><button id="recSaveBtn" class="px-4 py-1.5 bg-emerald-600 text-white rounded-xl font-medium">Cập nhật mật khẩu</button></div>
+                    </div>
+                  `);
+                  document.getElementById('mC').onclick = closeModal;
+                  document.getElementById('mCancel').onclick = closeModal;
+                  document.getElementById('recSaveBtn').onclick = async () => {
+                    const np = document.getElementById('recNewPw').value;
+                    const cp = document.getElementById('recConfirmPw').value;
+                    if (!np || np.length < 6) { toast('Mật khẩu mới cần ít nhất 6 ký tự.', 'error'); return; }
+                    if (np !== cp) { toast('Mật khẩu xác nhận không khớp.', 'error'); return; }
+                    const { error } = await supaClient.auth.updateUser({ password: np });
+                    if (error) { toast('Lỗi cập nhật mật khẩu: ' + error.message, 'error'); return; }
+                    closeModal();
+                    toast('Đã cập nhật mật khẩu mới thành công!', 'success');
+                  };
+                }, 200);
+              }
+            });
+          }
           return supaClient;
         } catch (e) { return null; }
       }
