@@ -736,6 +736,48 @@
         }
       }
 
+      const BG_IDB_NAME = 'gusanpolo_media_v1';
+      let cachedBgObjUrl = '';
+      let cachedBgKey = '';
+      function openBgIdb() {
+        return new Promise((resolve, reject) => {
+          try {
+            const req = indexedDB.open(BG_IDB_NAME, 1);
+            req.onupgradeneeded = () => {
+              if (!req.result.objectStoreNames.contains('media')) req.result.createObjectStore('media');
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          } catch (e) { reject(e); }
+        });
+      }
+      async function saveBgBlobToIdb(blob) {
+        const idb = await openBgIdb();
+        return new Promise((resolve, reject) => {
+          const tx = idb.transaction('media', 'readwrite');
+          tx.objectStore('media').put(blob, 'bg_media');
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => reject(tx.error);
+        });
+      }
+      async function loadBgBlobFromIdb() {
+        const idb = await openBgIdb();
+        return new Promise((resolve, reject) => {
+          const tx = idb.transaction('media', 'readonly');
+          const req = tx.objectStore('media').get('bg_media');
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+        });
+      }
+      async function clearBgBlobFromIdb() {
+        try {
+          if (cachedBgObjUrl) { URL.revokeObjectURL(cachedBgObjUrl); cachedBgObjUrl = ''; cachedBgKey = ''; }
+          const idb = await openBgIdb();
+          const tx = idb.transaction('media', 'readwrite');
+          tx.objectStore('media').delete('bg_media');
+        } catch (e) {}
+      }
+
       function applyThemeAndPrefs() {
         const html = document.documentElement;
         if (db.settings.theme === 'dark') html.classList.add('dark');
@@ -747,6 +789,40 @@
         const ov = typeof db.settings.bgOverlay === 'number' ? db.settings.bgOverlay : 0.55;
         const liveLayer = document.getElementById('liveBgLayer');
         if (window._gpBgAnimRaf) { cancelAnimationFrame(window._gpBgAnimRaf); window._gpBgAnimRaf = null; }
+        const isIdbBg = Boolean(customBgImg && (customBgImg === 'idb:bg_video' || customBgImg === 'idb:bg_gif'));
+        if (isIdbBg) {
+          const renderIdbUrl = (url) => {
+            if (!liveLayer) return;
+            if (customBgImg === 'idb:bg_video') {
+              liveLayer.className = 'fixed inset-0 z-0 pointer-events-none overflow-hidden';
+              liveLayer.innerHTML = `<video src="${url}" autoplay loop muted playsinline class="w-full h-full object-cover"></video><div class="absolute inset-0" style="background: rgba(5, 8, 17, ${ov})"></div>`;
+              document.body.style.backgroundColor = '#050811';
+              document.body.style.backgroundImage = 'none';
+            } else {
+              liveLayer.className = 'fixed inset-0 z-0 pointer-events-none overflow-hidden hidden';
+              liveLayer.innerHTML = '';
+              const fit = db.settings.bgFit || 'cover';
+              document.body.style.backgroundColor = '#050811';
+              document.body.style.backgroundImage = `linear-gradient(rgba(5, 8, 17, ${ov}), rgba(5, 8, 17, ${ov})), url("${url}")`;
+              document.body.style.backgroundSize = fit === 'repeat' ? 'auto' : fit;
+              document.body.style.backgroundPosition = 'center center';
+              document.body.style.backgroundAttachment = 'fixed';
+              document.body.style.backgroundRepeat = fit === 'repeat' ? 'repeat' : 'no-repeat';
+            }
+          };
+          if (cachedBgObjUrl && cachedBgKey === customBgImg) {
+            renderIdbUrl(cachedBgObjUrl);
+          } else {
+            loadBgBlobFromIdb().then(blob => {
+              if (!blob) return;
+              if (cachedBgObjUrl) URL.revokeObjectURL(cachedBgObjUrl);
+              cachedBgObjUrl = URL.createObjectURL(blob);
+              cachedBgKey = customBgImg;
+              renderIdbUrl(cachedBgObjUrl);
+            }).catch(() => {});
+          }
+          return;
+        }
         const tiktokMatch = customBgImg ? customBgImg.match(/tiktok\.com\/@[^/]+\/video\/(\d+)/i) || customBgImg.match(/tiktok\.com\/.*?\/video\/(\d+)/i) : null;
         const ytMatch = customBgImg ? customBgImg.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i) : null;
         const isVideoBg = Boolean(customBgImg && (customBgImg.startsWith('data:video/') || /\.(mp4|webm)(\?|$)/i.test(customBgImg)));
@@ -2057,7 +2133,7 @@
                     </div>
                   </div>
                   <div class="flex flex-wrap items-center gap-2">
-                    <input id="setBgImageUrl" type="url" value="${esc(st.bgImage && !st.bgImage.startsWith('data:') ? st.bgImage : '')}" placeholder="Dán link ảnh, .gif, .mp4, TikTok hoặc YouTube (https://...)" class="flex-1 min-w-[180px] bg-space-850 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-blue-500" />
+                    <input id="setBgImageUrl" type="url" value="${esc(st.bgImage && !st.bgImage.startsWith('data:') && !st.bgImage.startsWith('idb:') ? st.bgImage : '')}" placeholder="Dán link ảnh, .gif, .mp4, TikTok hoặc YouTube (https://...)" class="flex-1 min-w-[180px] bg-space-850 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-blue-500" />
                     <button id="setBgImageUrlBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200">Áp dụng link</button>
                   </div>
                   <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
@@ -3967,7 +4043,7 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
               bgColor: db.settings.bgColor || '',
               bgColor2: db.settings.bgColor2 || '',
               bgGradDir: db.settings.bgGradDir || '135deg',
-              bgImage: db.settings.bgImage || '',
+              bgImage: (db.settings.bgImage && !db.settings.bgImage.startsWith('idb:')) ? db.settings.bgImage : '',
               bgAnim: db.settings.bgAnim || 'none',
               bgOverlay: typeof db.settings.bgOverlay === 'number' ? db.settings.bgOverlay : 0.55,
               bgFit: db.settings.bgFit || 'cover',
@@ -4552,6 +4628,7 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
         }
         if (e.target.closest('#resetBgImageBtn')) {
           db.settings.bgImage = '';
+          clearBgBlobFromIdb();
           saveDB(); applyThemeAndPrefs(); renderShell();
           toast('Đã xóa ảnh nền tùy chỉnh', 'info');
           return;
@@ -4706,18 +4783,23 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
           const file = e.target.files[0];
           const reader = new FileReader();
           if (file.type === 'image/gif' || file.type.startsWith('video/')) {
-            if (file.size > 4 * 1024 * 1024) {
-              toast('GIF/Video nền từ máy nên nhỏ hơn 4MB (file lớn bạn có thể dán link URL trực tiếp).', 'warning');
+            if (file.size > 50 * 1024 * 1024) {
+              toast('GIF/Video nền từ máy tối đa 50MB (file lớn hơn bạn có thể dán link URL trực tiếp).', 'warning');
               return;
             }
-            reader.onload = () => {
-              db.settings.bgImage = reader.result;
+            const idbKey = file.type.startsWith('video/') ? 'idb:bg_video' : 'idb:bg_gif';
+            saveBgBlobToIdb(file).then(() => {
+              if (cachedBgObjUrl) URL.revokeObjectURL(cachedBgObjUrl);
+              cachedBgObjUrl = URL.createObjectURL(file);
+              cachedBgKey = idbKey;
+              db.settings.bgImage = idbKey;
               db.settings.bgAnim = 'none';
               if (typeof db.settings.bgOverlay !== 'number') db.settings.bgOverlay = 0.55;
               saveDB(); applyThemeAndPrefs(); renderShell();
-              toast('Đã cập nhật hình nền động!', 'success');
-            };
-            reader.readAsDataURL(file);
+              toast(`Đã cập nhật hình nền động (${(file.size / 1024 / 1024).toFixed(1)} MB)!`, 'success');
+            }).catch(() => {
+              toast('Không thể lưu video nền vào bộ nhớ trình duyệt.', 'error');
+            });
           } else {
             reader.onload = () => {
               const img = new Image();
