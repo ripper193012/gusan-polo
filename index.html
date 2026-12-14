@@ -2387,20 +2387,20 @@
           openModal(`
             <div class="p-5 space-y-3.5 text-xs">
               <div class="flex justify-between items-center">
-                <h3 class="font-semibold text-sm text-white">Quên mật khẩu — Xác thực OTP</h3>
+                <h3 class="font-semibold text-sm text-white">Quên mật khẩu — Xác thực Email</h3>
                 <button id="mC" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
               </div>
-              <p class="text-slate-400">Nhập email tài khoản của bạn để nhận mã OTP 6 số (hoặc link xác nhận) và tự đặt lại mật khẩu mới.</p>
+              <p class="text-slate-400">Nhập email tài khoản của bạn để nhận thư xác thực đặt lại mật khẩu tự động.</p>
               <div id="fpStep1" class="space-y-2.5">
                 <input id="fpEmailInput" type="email" value="${esc(preEmail)}" placeholder="Nhập email tài khoản..." class="w-full px-3 py-2 bg-space-850 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500" />
                 <div class="flex justify-end gap-2">
                   <button id="mCancel" type="button" class="px-3 py-1.5 text-slate-400">Hủy</button>
-                  <button id="fpSendOtpBtn" type="button" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-medium">Gửi mã OTP</button>
+                  <button id="fpSendOtpBtn" type="button" class="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-medium">Gửi xác thực Email</button>
                 </div>
               </div>
               <div id="fpStep2" class="hidden space-y-2.5">
-                <p class="text-emerald-300 text-[11px] bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-2.5">Đã gửi yêu cầu xác thực tới <strong id="fpSentEmailLbl"></strong>. Hãy kiểm tra hộp thư (cả mục Spam) để lấy mã OTP 6 số.</p>
-                <input id="fpOtpInput" type="text" inputmode="numeric" maxlength="8" placeholder="Nhập mã OTP (6 số)..." class="w-full px-3 py-2 bg-space-850 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500 tracking-widest" />
+                <p class="text-emerald-300 text-[11px] bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-2.5">Đã gửi thư xác thực tới <strong id="fpSentEmailLbl"></strong>. Hãy mở Gmail (kiểm tra cả mục Spam) và bấm vào chữ <strong>Reset password</strong> để tự đặt mật khẩu mới (hoặc nhập mã OTP 6 số bên dưới nếu thư có kèm mã).</p>
+                <input id="fpOtpInput" type="text" inputmode="numeric" maxlength="8" placeholder="Nhập mã OTP 6 số (nếu thư có kèm mã)..." class="w-full px-3 py-2 bg-space-850 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500 tracking-widest" />
                 <input id="fpNewPwInput" type="password" placeholder="Mật khẩu mới (ít nhất 6 ký tự)..." class="w-full px-3 py-2 bg-space-850 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500" />
                 <input id="fpConfirmPwInput" type="password" placeholder="Nhập lại mật khẩu mới..." class="w-full px-3 py-2 bg-space-850 border border-slate-700 rounded-xl text-white outline-none focus:border-blue-500" />
                 <div class="flex items-center justify-between gap-2 pt-1">
@@ -2425,13 +2425,13 @@
             const btn = document.getElementById('fpSendOtpBtn');
             btn.disabled = true; btn.textContent = 'Đang gửi...';
             const { error } = await client.auth.resetPasswordForEmail(em, { redirectTo: window.location.origin });
-            btn.disabled = false; btn.textContent = 'Gửi mã OTP';
+            btn.disabled = false; btn.textContent = 'Gửi xác thực Email';
             if (error) { toast('Lỗi gửi OTP: ' + error.message, 'error'); return; }
             targetEmail = em;
             document.getElementById('fpSentEmailLbl').textContent = em;
             document.getElementById('fpStep1').classList.add('hidden');
             document.getElementById('fpStep2').classList.remove('hidden');
-            toast('Đã gửi mã OTP đặt lại mật khẩu về email!', 'success');
+            toast('Đã gửi thư xác thực đặt lại mật khẩu về Gmail!', 'success');
           };
           document.getElementById('fpSendOtpBtn').onclick = sendRecovery;
           document.getElementById('fpResendBtn').onclick = sendRecovery;
