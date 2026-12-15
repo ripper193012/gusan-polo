@@ -11,6 +11,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -2416,25 +2417,105 @@
           renderShell();
           return;
         }
+        const ext = (f.name.split('.').pop() || '').toLowerCase();
+        const isExcel = ['xlsx', 'xls', 'xlsm', 'ods'].includes(ext);
+        const isPdf = ext === 'pdf' || (f.dataUrl && f.dataUrl.startsWith('data:application/pdf'));
+        const isVideo = f.type === 'video' || (f.dataUrl && f.dataUrl.startsWith('data:video/'));
+        const isBinaryNonText = Boolean(f.isBinary || f.dataUrl || ['xlsx', 'xls', 'xlsm', 'ods', 'docx', 'doc', 'pptx', 'ppt', 'pdf', 'zip', 'rar', '7z'].includes(ext));
+
         let body = '';
+        let canEditText = false;
+        let excelWb = null;
+
         if (f.type === 'image') {
           body = f.dataUrl ? `<img src="${f.dataUrl}" class="max-h-[60vh] mx-auto rounded-xl" />` : `<div class="p-3 bg-space-850 rounded-xl">${f.content}</div>`;
+        } else if (isExcel) {
+          if (f.dataUrl && window.XLSX) {
+            try {
+              const b64 = f.dataUrl.split(',')[1] || '';
+              excelWb = window.XLSX.read(b64, { type: 'base64' });
+              const sheetNames = excelWb.SheetNames || [];
+              body = `
+                <div class="space-y-2.5">
+                  <div id="xlsxSheetTabs" class="flex flex-wrap gap-1.5">
+                    ${sheetNames.map((sn, i) => `<button type="button" data-xlsx-sheet="${i}" class="px-2.5 py-1 rounded-lg text-xs border ${i === 0 ? 'bg-emerald-600/25 border-emerald-500/50 text-emerald-200 font-medium' : 'bg-space-850 border-slate-700 text-slate-300 hover:text-white'}">${esc(sn)}</button>`).join('')}
+                  </div>
+                  <div id="xlsxTableWrap" class="max-h-[55vh] overflow-auto rounded-xl border border-slate-700 bg-space-950/90 scrollbar-thin"></div>
+                </div>
+              `;
+            } catch (err) {
+              body = `<div class="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">Không thể hiển thị bảng xem trước cho tệp Excel này (${esc(err.message)}). Bạn vẫn có thể bấm <strong>Tải xuống</strong> để mở bằng Excel.</div>`;
+            }
+          } else {
+            body = `<div class="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs space-y-1.5">
+              <p class="font-semibold">Tệp Excel này được tải lên ở phiên bản cũ nên bị lưu dưới dạng văn bản.</p>
+              <p>Hãy xóa tệp này và <strong>tải lại tệp .xlsx từ máy</strong> — bản mới sẽ hiển thị bảng tính Excel đủ các Sheet và tải xuống nguyên vẹn 100%.</p>
+            </div>`;
+          }
+        } else if (isPdf && f.dataUrl) {
+          body = `<iframe src="${f.dataUrl}" class="w-full h-[60vh] rounded-xl border border-slate-700 bg-white"></iframe>`;
+        } else if (isVideo && f.dataUrl) {
+          body = `<video src="${f.dataUrl}" controls class="max-h-[60vh] w-full rounded-xl bg-black"></video>`;
+        } else if (isBinaryNonText) {
+          body = `<div class="p-4 rounded-xl bg-space-850 border border-slate-700 text-slate-300 text-xs space-y-1">
+            <p class="font-semibold text-white">Tệp nhị phân (.${esc(ext)}) — ${fmtBytes(f.size)}</p>
+            <p class="text-slate-400">${f.dataUrl ? 'Tệp được lưu nguyên vẹn định dạng gốc. Bấm nút Tải xuống bên dưới để mở trên máy của bạn.' : 'Tệp được tải lên ở bản cũ. Hãy tải lại tệp để giữ nguyên định dạng gốc khi tải xuống.'}</p>
+          </div>`;
         } else {
+          canEditText = true;
           body = `<textarea id="modalFileEditor" rows="12" class="w-full p-3 bg-space-850 border border-slate-700 rounded-xl text-xs text-slate-200 font-mono outline-none">${esc(f.content || '')}</textarea>`;
         }
+
         openModal(`
           <div class="p-5 space-y-4">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
               <h3 class="font-semibold text-sm text-white truncate">${esc(f.name)}</h3>
               <button id="mClose" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             ${body}
             <div class="flex justify-end gap-2">
-              ${f.type !== 'image' ? `<button id="mSaveFile" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-medium">Lưu nội dung</button>` : ''}
-              <button id="mDlFile" class="px-4 py-2 rounded-xl bg-space-850 text-slate-200 text-xs">Tải xuống</button>
+              ${canEditText ? `<button id="mSaveFile" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-medium">Lưu nội dung</button>` : ''}
+              <button id="mDlFile" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium">Tải xuống</button>
             </div>
           </div>
         `);
+
+        if (excelWb) {
+          const renderSheet = (idx) => {
+            const sn = excelWb.SheetNames[idx];
+            const ws = excelWb.Sheets[sn];
+            const rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+            const wrap = document.getElementById('xlsxTableWrap');
+            if (!wrap) return;
+            if (!rows.length) {
+              wrap.innerHTML = '<p class="p-4 text-xs text-slate-400">Sheet này chưa có dữ liệu.</p>';
+              return;
+            }
+            const maxCols = Math.max(...rows.slice(0, 200).map(r => r.length), 1);
+            const htmlRows = rows.slice(0, 200).map((r, ri) => {
+              const cells = Array.from({ length: maxCols }, (_, ci) => {
+                const v = r[ci] !== undefined && r[ci] !== null ? String(r[ci]) : '';
+                return ri === 0
+                  ? `<th class="px-2.5 py-1.5 text-left font-semibold text-blue-200 bg-slate-800/90 border border-slate-700/80 whitespace-nowrap">${esc(v)}</th>`
+                  : `<td class="px-2.5 py-1.5 text-slate-200 border border-slate-800/90 whitespace-nowrap">${esc(v)}</td>`;
+              }).join('');
+              return `<tr class="${ri % 2 === 1 ? 'bg-space-900/50' : ''}">${cells}</tr>`;
+            }).join('');
+            wrap.innerHTML = `<table class="w-full text-xs border-collapse"><tbody>${htmlRows}</tbody></table>${rows.length > 200 ? `<p class="p-2 text-[11px] text-slate-400">Đang hiển thị 200/${rows.length} dòng đầu tiên. Bấm Tải xuống để xem toàn bộ trong Excel.</p>` : ''}`;
+          };
+          renderSheet(0);
+          document.querySelectorAll('[data-xlsx-sheet]').forEach(btn => {
+            btn.onclick = () => {
+              const i = Number(btn.dataset.xlsxSheet);
+              document.querySelectorAll('[data-xlsx-sheet]').forEach(b => {
+                b.className = 'px-2.5 py-1 rounded-lg text-xs border bg-space-850 border-slate-700 text-slate-300 hover:text-white';
+              });
+              btn.className = 'px-2.5 py-1 rounded-lg text-xs border bg-emerald-600/25 border-emerald-500/50 text-emerald-200 font-medium';
+              renderSheet(i);
+            };
+          });
+        }
+
         document.getElementById('mClose').onclick = closeModal;
         const sf = document.getElementById('mSaveFile');
         if (sf) sf.onclick = () => {
@@ -2460,9 +2541,14 @@
       function handleDriveUpload(fileList) {
         const arr = Array.from(fileList || []);
         if (!arr.length) return;
+        const textExts = ['txt', 'md', 'csv', 'json', 'js', 'ts', 'html', 'htm', 'css', 'xml', 'py', 'java', 'c', 'cpp', 'sql', 'log', 'yaml', 'yml'];
         arr.forEach(file => {
-          const ext = file.name.split('.').pop().toLowerCase();
-          const type = file.type.startsWith('image/') ? 'image' : ext === 'csv' ? 'sheet' : 'doc';
+          const ext = (file.name.split('.').pop() || '').toLowerCase();
+          const isImg = file.type.startsWith('image/');
+          const isVid = file.type.startsWith('video/');
+          const isExcel = ['xlsx', 'xls', 'xlsm', 'ods'].includes(ext);
+          const isText = !isImg && !isVid && !isExcel && (file.type.startsWith('text/') || textExts.includes(ext));
+          const type = isImg ? 'image' : (isExcel || ext === 'csv') ? 'sheet' : isVid ? 'video' : 'doc';
           const reader = new FileReader();
           reader.onload = ev => {
             const newF = {
@@ -2476,17 +2562,31 @@
               trashed: false,
               updatedAt: Date.now()
             };
-            if (type === 'image') newF.dataUrl = ev.target.result;
-            else newF.content = ev.target.result;
-            db.files.push(newF);
-            addActivity(`Đã tải lên "${file.name}"`);
+            if (isText) {
+              newF.content = ev.target.result;
+            } else {
+              newF.dataUrl = ev.target.result;
+              newF.isBinary = true;
+              if (isExcel && window.XLSX) {
+                try {
+                  const b64 = String(ev.target.result).split(',')[1] || '';
+                  const wb = window.XLSX.read(b64, { type: 'base64' });
+                  const previewLines = wb.SheetNames.slice(0, 3).map(sn => `[${sn}]\n` + window.XLSX.utils.sheet_to_csv(wb.Sheets[sn]).slice(0, 1200));
+                  newF.content = previewLines.join('\n\n');
+                } catch { newF.content = ''; }
+              } else {
+                newF.content = '';
+              }
+            }
+            db.files.unshift(newF);
+            addActivity(`Tải lên tệp "${file.name}"`);
             saveDB();
             renderShell();
+            toast(`Đã tải lên "${file.name}"`, 'success');
           };
-          if (type === 'image') reader.readAsDataURL(file);
-          else reader.readAsText(file);
+          if (isText) reader.readAsText(file);
+          else reader.readAsDataURL(file);
         });
-        toast(`Đang tải lên ${arr.length} tệp...`, 'success');
       }
 
       // GLOBAL EVENT DELEGATION
