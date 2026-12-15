@@ -2491,8 +2491,9 @@
               <button id="mClose" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             ${body}
-            <div class="flex justify-end gap-2">
-              ${canEditText ? `<button id="mSaveFile" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-medium">Lưu nội dung</button>` : ''}
+            <div class="flex flex-wrap justify-end gap-2">
+              ${canEditText ? `<button id="mSaveFile" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium">Lưu nội dung</button>` : ''}
+              <button id="mOpenNewTab" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium">↗ Mở tab mới</button>
               <button id="mDlFile" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium">Tải xuống</button>
             </div>
           </div>
@@ -2635,6 +2636,51 @@
           f.updatedAt = Date.now();
           saveDB(); closeModal(); renderShell();
           toast('Đã lưu nội dung tệp', 'success');
+        };
+        const openTabBtn = document.getElementById('mOpenNewTab');
+        if (openTabBtn) openTabBtn.onclick = () => {
+          const openHtmlTab = (title, bodyHtml, lightDoc = false) => {
+            const fullHtml = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><title>${esc(title)} — GusanPolo</title><style>body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;background:${lightDoc ? '#f1f5f9' : '#050811'};color:${lightDoc ? '#0f172a' : '#e2e8f0'};}.top{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;background:#0b1120;color:#fff;border-bottom:1px solid #1e293b;}.top button{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:6px 12px;font-size:12px;cursor:pointer;}.wrap{max-width:${lightDoc ? '920px' : '1280px'};margin:20px auto;padding:${lightDoc ? '32px' : '18px'};background:${lightDoc ? '#fff' : '#0f172a'};border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.22);overflow-x:auto;}table{border-collapse:collapse;width:100%;font-size:13px;}th,td{border:1px solid ${lightDoc ? '#cbd5e1' : '#334155'};padding:6px 10px;text-align:left;}th{background:${lightDoc ? '#f8fafc' : '#1e293b'};}img{max-width:100%;height:auto;}pre{white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,monospace;font-size:13px;line-height:1.6;}@media print{.top{display:none;}.wrap{box-shadow:none;margin:0;max-width:none;}}</style></head><body><div class="top"><strong>${esc(title)}</strong><button onclick="window.print()">In / Lưu PDF</button></div><div class="wrap">${bodyHtml}</div></body></html>`;
+            const url = URL.createObjectURL(new Blob([fullHtml], { type: 'text/html;charset=utf-8' }));
+            window.open(url, '_blank');
+          };
+          if (f.dataUrl && (isPdf || f.type === 'image' || isVideo || isAudio)) {
+            const mime = (f.dataUrl.match(/^data:([^;]+);/) || [])[1] || 'application/octet-stream';
+            const blobUrl = URL.createObjectURL(new Blob([dataUrlToBytes(f.dataUrl)], { type: mime }));
+            window.open(blobUrl, '_blank');
+            return;
+          }
+          if (isDocx) {
+            const box = document.getElementById('docxPreviewBox');
+            openHtmlTab(f.name, box ? box.innerHTML : '<p>Không có nội dung.</p>', true);
+            return;
+          }
+          if (isExcel && excelWb) {
+            const sections = excelWb.SheetNames.map(sn => {
+              const rows = window.XLSX.utils.sheet_to_json(excelWb.Sheets[sn], { header: 1, defval: '' });
+              if (!rows.length) return `<h3>${esc(sn)}</h3><p>(Trống)</p>`;
+              const maxCols = Math.max(...rows.map(r => r.length), 1);
+              const trs = rows.map((r, ri) => `<tr>${Array.from({ length: maxCols }, (_, ci) => {
+                const v = r[ci] !== undefined && r[ci] !== null ? String(r[ci]) : '';
+                return ri === 0 ? `<th>${esc(v)}</th>` : `<td>${esc(v)}</td>`;
+              }).join('')}</tr>`).join('');
+              return `<h3 style="margin:18px 0 8px;color:#93c5fd;">${esc(sn)}</h3><table><tbody>${trs}</tbody></table>`;
+            }).join('');
+            openHtmlTab(f.name, sections, false);
+            return;
+          }
+          if (isPptx) {
+            const box = document.getElementById('pptxPreviewBox');
+            openHtmlTab(f.name, box ? box.innerHTML : '<p>Không có slide.</p>', false);
+            return;
+          }
+          if (isZip) {
+            const box = document.getElementById('zipPreviewBox');
+            openHtmlTab(f.name, box ? box.innerHTML : '<p>File nén trống.</p>', false);
+            return;
+          }
+          const txt = document.getElementById('modalFileEditor') ? document.getElementById('modalFileEditor').value : (f.content || '');
+          openHtmlTab(f.name, `<pre>${esc(txt)}</pre>`, false);
         };
         document.getElementById('mDlFile').onclick = () => downloadFile(f.id);
       }
