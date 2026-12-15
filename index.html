@@ -12,6 +12,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.10/dist/umd/supabase.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -2419,8 +2421,12 @@
         }
         const ext = (f.name.split('.').pop() || '').toLowerCase();
         const isExcel = ['xlsx', 'xls', 'xlsm', 'ods'].includes(ext);
+        const isDocx = ext === 'docx';
+        const isPptx = ext === 'pptx';
+        const isZip = ext === 'zip';
         const isPdf = ext === 'pdf' || (f.dataUrl && f.dataUrl.startsWith('data:application/pdf'));
-        const isVideo = f.type === 'video' || (f.dataUrl && f.dataUrl.startsWith('data:video/'));
+        const isVideo = f.type === 'video' || (f.dataUrl && f.dataUrl.startsWith('data:video/')) || ['mp4', 'webm', 'mov'].includes(ext);
+        const isAudio = (f.dataUrl && f.dataUrl.startsWith('data:audio/')) || ['mp3', 'wav', 'ogg', 'm4a', 'flac'].includes(ext);
         const isBinaryNonText = Boolean(f.isBinary || f.dataUrl || ['xlsx', 'xls', 'xlsm', 'ods', 'docx', 'doc', 'pptx', 'ppt', 'pdf', 'zip', 'rar', '7z'].includes(ext));
 
         let body = '';
@@ -2452,8 +2458,20 @@
               <p>Hãy xóa tệp này và <strong>tải lại tệp .xlsx từ máy</strong> — bản mới sẽ hiển thị bảng tính Excel đủ các Sheet và tải xuống nguyên vẹn 100%.</p>
             </div>`;
           }
+        } else if (isDocx) {
+          if (f.dataUrl && window.mammoth) {
+            body = `<div id="docxPreviewBox" class="max-h-[60vh] overflow-y-auto rounded-xl bg-white text-slate-900 p-5 text-sm leading-relaxed space-y-2 scrollbar-thin shadow-inner"><p class="text-slate-500 text-xs">Đang tải bản xem trước tài liệu Word...</p></div>`;
+          } else {
+            body = `<div class="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">Tệp Word (.docx) này cần tải lại ở bản mới để xem trước trực tiếp (hoặc bấm <strong>Tải xuống</strong>).</div>`;
+          }
         } else if (isPdf && f.dataUrl) {
-          body = `<iframe src="${f.dataUrl}" class="w-full h-[60vh] rounded-xl border border-slate-700 bg-white"></iframe>`;
+          body = `<div id="pdfPreviewWrap" class="w-full h-[60vh] rounded-xl overflow-hidden border border-slate-700 bg-white"></div>`;
+        } else if (isPptx && f.dataUrl && window.JSZip) {
+          body = `<div id="pptxPreviewBox" class="max-h-[60vh] overflow-y-auto space-y-3 pr-1 scrollbar-thin"><p class="text-xs text-slate-400">Đang đọc các slide PowerPoint...</p></div>`;
+        } else if (isZip && f.dataUrl && window.JSZip) {
+          body = `<div id="zipPreviewBox" class="max-h-[55vh] overflow-y-auto rounded-xl bg-space-950/90 border border-slate-700 p-3 text-xs space-y-1 scrollbar-thin"><p class="text-slate-400">Đang mở danh sách tệp trong file nén...</p></div>`;
+        } else if (isAudio && f.dataUrl) {
+          body = `<div class="p-6 rounded-xl bg-space-850 border border-slate-700 flex flex-col items-center gap-3"><i data-lucide="music" class="w-10 h-10 text-purple-400"></i><audio src="${f.dataUrl}" controls class="w-full"></audio></div>`;
         } else if (isVideo && f.dataUrl) {
           body = `<video src="${f.dataUrl}" controls class="max-h-[60vh] w-full rounded-xl bg-black"></video>`;
         } else if (isBinaryNonText) {
@@ -2479,6 +2497,99 @@
             </div>
           </div>
         `);
+
+        const dataUrlToBytes = (du) => {
+          const b64 = String(du).split(',')[1] || '';
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return bytes;
+        };
+
+        if (isDocx && f.dataUrl && window.mammoth) {
+          try {
+            const ab = dataUrlToBytes(f.dataUrl).buffer;
+            window.mammoth.convertToHtml({ arrayBuffer: ab }).then(res => {
+              const box = document.getElementById('docxPreviewBox');
+              if (box) {
+                box.innerHTML = res.value || '<p class="text-slate-500 text-xs">Tài liệu Word trống.</p>';
+                box.querySelectorAll('table').forEach(t => { t.style.borderCollapse = 'collapse'; t.style.width = '100%'; });
+                box.querySelectorAll('td,th').forEach(c => { c.style.border = '1px solid #cbd5e1'; c.style.padding = '4px 8px'; });
+                box.querySelectorAll('img').forEach(im => { im.style.maxWidth = '100%'; im.style.height = 'auto'; });
+              }
+            }).catch(err => {
+              const box = document.getElementById('docxPreviewBox');
+              if (box) box.innerHTML = `<p class="text-rose-600 text-xs">Không đọc được bản xem trước Word (${esc(err.message)}). Bạn hãy bấm Tải xuống để mở bằng Word.</p>`;
+            });
+          } catch (err) {
+            const box = document.getElementById('docxPreviewBox');
+            if (box) box.innerHTML = `<p class="text-rose-600 text-xs">Không đọc được bản xem trước Word. Hãy bấm Tải xuống.</p>`;
+          }
+        }
+
+        if (isPdf && f.dataUrl) {
+          const wrap = document.getElementById('pdfPreviewWrap');
+          if (wrap) {
+            try {
+              const blob = new Blob([dataUrlToBytes(f.dataUrl)], { type: 'application/pdf' });
+              const pdfUrl = URL.createObjectURL(blob);
+              wrap.innerHTML = `<iframe src="${pdfUrl}" class="w-full h-full border-0 bg-white"></iframe>`;
+            } catch {
+              wrap.innerHTML = `<iframe src="${f.dataUrl}" class="w-full h-full border-0 bg-white"></iframe>`;
+            }
+          }
+        }
+
+        if (isPptx && f.dataUrl && window.JSZip) {
+          try {
+            window.JSZip.loadAsync(dataUrlToBytes(f.dataUrl)).then(async (zip) => {
+              const slideFiles = Object.keys(zip.files)
+                .filter(k => /^ppt\/slides\/slide\d+\.xml$/i.test(k))
+                .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]));
+              const box = document.getElementById('pptxPreviewBox');
+              if (!box) return;
+              if (!slideFiles.length) {
+                box.innerHTML = '<p class="text-xs text-slate-400">Không tìm thấy nội dung slide trong tệp này.</p>';
+                return;
+              }
+              const cards = [];
+              const parser = new DOMParser();
+              for (let i = 0; i < slideFiles.length; i++) {
+                const xmlStr = await zip.files[slideFiles[i]].async('string');
+                const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+                const paras = Array.from(xmlDoc.getElementsByTagName('a:p'))
+                  .map(p => Array.from(p.getElementsByTagName('a:t')).map(t => t.textContent).join('').trim())
+                  .filter(Boolean);
+                cards.push(`
+                  <div class="p-4 rounded-xl bg-space-850 border border-slate-700/80 space-y-1.5">
+                    <div class="text-[11px] font-semibold text-amber-300 uppercase tracking-wider">Slide ${i + 1}</div>
+                    ${paras.length ? paras.map((ln, li) => `<p class="${li === 0 ? 'text-sm font-semibold text-white' : 'text-xs text-slate-300'}">${esc(ln)}</p>`).join('') : '<p class="text-xs text-slate-500 italic">(Slide chỉ có hình ảnh/đồ họa)</p>'}
+                  </div>
+                `);
+              }
+              box.innerHTML = cards.join('');
+            }).catch(() => {
+              const box = document.getElementById('pptxPreviewBox');
+              if (box) box.innerHTML = '<p class="text-xs text-rose-400">Không đọc được tệp PowerPoint này. Hãy bấm Tải xuống.</p>';
+            });
+          } catch {}
+        }
+
+        if (isZip && f.dataUrl && window.JSZip) {
+          try {
+            window.JSZip.loadAsync(dataUrlToBytes(f.dataUrl)).then((zip) => {
+              const box = document.getElementById('zipPreviewBox');
+              if (!box) return;
+              const entries = Object.values(zip.files);
+              if (!entries.length) { box.innerHTML = '<p class="text-slate-400">File nén trống.</p>'; return; }
+              box.innerHTML = `<p class="text-slate-400 mb-2">Gồm <strong class="text-white">${entries.length}</strong> mục bên trong:</p>` +
+                entries.slice(0, 150).map(en => `<div class="flex items-center justify-between py-1 border-b border-slate-800/70"><span class="text-slate-200 truncate">${en.dir ? '📁' : '📄'} ${esc(en.name)}</span></div>`).join('');
+            }).catch(() => {
+              const box = document.getElementById('zipPreviewBox');
+              if (box) box.innerHTML = '<p class="text-rose-400">Không đọc được danh sách trong file nén.</p>';
+            });
+          } catch {}
+        }
 
         if (excelWb) {
           const renderSheet = (idx) => {
