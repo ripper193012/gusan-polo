@@ -121,6 +121,7 @@
   <!-- Hidden File Inputs -->
   <input type="file" id="driveUploadInput" multiple class="hidden" />
   <input type="file" id="backupImportInput" accept=".json,application/json" class="hidden" />
+  <input type="file" id="excelSheetImportInput" accept=".xlsx,.xls,.csv" class="hidden" />
 
   <!-- 0. GUSANPOLO OFFICIAL WEBSITE LANDING -->
   <section id="landingWeb" class="hidden fixed inset-0 z-40 cosmic-bg overflow-y-auto scrollbar-thin">
@@ -552,6 +553,7 @@
       const NAV_ITEMS = [
         { id: 'dashboard', label: 'Trang chủ', icon: 'layout-dashboard' },
         { id: 'drive', label: 'Cloud Drive', icon: 'hard-drive' },
+        { id: 'excel', label: 'Bảng Excel Hàng hóa', icon: 'file-spreadsheet' },
         { id: 'search', label: 'Tìm kiếm thông minh', icon: 'search' },
         { id: 'notes', label: 'Ghi chú', icon: 'notebook-pen' },
         { id: 'tasks', label: 'Công việc', icon: 'check-square' },
@@ -614,6 +616,7 @@
           notes: [],
           tasks: [],
           events: [],
+          excelRows: [],
           aiChats: [
             {
               id: 'chat_1',
@@ -636,6 +639,11 @@
         rightPanelOpen: false,
         selectedItem: null, // { kind: 'file'|'note', id }
         driveFolderId: 'root',
+        excelSearch: '',
+        excelStatusFilter: 'all',
+        excelDateFrom: '',
+        excelDateTo: '',
+        excelSort: 'newest',
         driveViewMode: 'grid',
         driveSort: 'name',
         driveTypeFilter: 'all',
@@ -660,6 +668,7 @@
                 parsed.session = { loggedIn: false, remember: true };
               }
               (parsed.notes || []).forEach(n => (n.versions || []).forEach(v => { if (v.author === 'Minh Quân') v.author = 'Bạn'; }));
+              if (!Array.isArray(parsed.excelRows)) parsed.excelRows = [];
               parsed.cloud = parsed.cloud || {};
               if (!parsed.cloud.supabaseUrl) parsed.cloud.supabaseUrl = 'https://phsryajwbullafdpsbsw.supabase.co';
               if (!parsed.cloud.supabaseKey) parsed.cloud.supabaseKey = 'sb_publishable_3jvRdarRFTQ3AFvZNEWcew_7V14vGmi';
@@ -1120,6 +1129,7 @@
           case 'host': renderHostPanel(main); break;
           case 'dashboard': renderDashboard(main); break;
           case 'drive': renderDrive(main); break;
+          case 'excel': renderExcelSheet(main); break;
           case 'search': renderSmartSearch(main); break;
           case 'notes': renderNotes(main); break;
           case 'tasks': renderTasks(main); break;
@@ -1134,6 +1144,555 @@
           case 'settings': renderSettings(main); break;
           case 'help': renderHelp(main); break;
           default: renderDashboard(main);
+        }
+      }
+
+      // 4B. BẢNG EXCEL HÀNG HÓA (SUB-PAGE)
+      const EXCEL_PAYMENT_STATUSES = [
+        'Đã thanh toán',
+        'Chưa thanh toán',
+        'Thanh toán 1 phần',
+        'Công nợ'
+      ];
+
+      function fmtVnd(n) {
+        const val = Number(n) || 0;
+        return val.toLocaleString('vi-VN') + ' đ';
+      }
+
+      function calcExcelRowMetrics(row) {
+        const qty = Math.max(0, Number(row.qty) || 0);
+        const cost = Number(row.costPrice) || 0;
+        const tax = Number(row.taxRate) || 0;
+        const sale = Number(row.salePrice) || 0;
+        const totalCostWithTax = cost * (1 + tax / 100) * qty;
+        const totalRevenue = sale * qty;
+        const profit = totalRevenue - totalCostWithTax;
+        return { qty, cost, tax, sale, totalCostWithTax, totalRevenue, profit };
+      }
+
+      function getExcelStatusClass(status) {
+        switch (status) {
+          case 'Đã thanh toán': return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+          case 'Chưa thanh toán': return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+          case 'Thanh toán 1 phần': return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+          case 'Công nợ': return 'bg-purple-500/15 text-purple-300 border-purple-500/30';
+          default: return 'bg-slate-800 text-slate-300 border-slate-700';
+        }
+      }
+
+      function getFilteredExcelRows() {
+        if (!Array.isArray(db.excelRows)) db.excelRows = [];
+        const q = (ui.excelSearch || '').trim().toLowerCase();
+        const st = ui.excelStatusFilter || 'all';
+        const dFrom = ui.excelDateFrom || '';
+        const dTo = ui.excelDateTo || '';
+        let list = db.excelRows.filter(r => {
+          if (st !== 'all' && (r.paymentStatus || 'Chưa thanh toán') !== st) return false;
+          if (dFrom && (!r.importDate || r.importDate < dFrom)) return false;
+          if (dTo && (!r.importDate || r.importDate > dTo)) return false;
+          if (q) {
+            const hay = `${r.sku || ''} ${r.name || ''} ${r.manufacturer || ''} ${r.note || ''} ${r.paymentStatus || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+        const sortMode = ui.excelSort || 'newest';
+        list = [...list].sort((a, b) => {
+          if (sortMode === 'import_desc') return (b.importDate || '').localeCompare(a.importDate || '');
+          if (sortMode === 'sale_desc') return (b.saleDate || '').localeCompare(a.saleDate || '');
+          if (sortMode === 'profit_desc') return calcExcelRowMetrics(b).profit - calcExcelRowMetrics(a).profit;
+          if (sortMode === 'sku_asc') return (a.sku || '').localeCompare(b.sku || '', 'vi');
+          return (b.createdAt || 0) - (a.createdAt || 0);
+        });
+        return list;
+      }
+
+      function updateExcelLiveTotals() {
+        const rows = getFilteredExcelRows();
+        let totalQty = 0, totalCost = 0, totalRev = 0, totalProfit = 0, unpaidCount = 0, unpaidRev = 0;
+        rows.forEach(r => {
+          const m = calcExcelRowMetrics(r);
+          totalQty += m.qty;
+          totalCost += m.totalCostWithTax;
+          totalRev += m.totalRevenue;
+          totalProfit += m.profit;
+          if ((r.paymentStatus || 'Chưa thanh toán') !== 'Đã thanh toán') {
+            unpaidCount += 1;
+            unpaidRev += m.totalRevenue;
+          }
+        });
+        const setEl = (id, text, cls) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.textContent = text;
+          if (cls !== undefined) el.className = cls;
+        };
+        setEl('excelKpiCount', `${rows.length} dòng (${totalQty.toLocaleString('vi-VN')} SP)`);
+        setEl('excelKpiCost', fmtVnd(Math.round(totalCost)));
+        setEl('excelKpiRev', fmtVnd(Math.round(totalRev)));
+        setEl('excelKpiProfit', fmtVnd(Math.round(totalProfit)), `text-lg sm:text-xl font-bold mt-1 ${totalProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`);
+        setEl('excelKpiUnpaid', `${unpaidCount} đơn (${fmtVnd(Math.round(unpaidRev))})`);
+        setEl('excelFootQty', totalQty.toLocaleString('vi-VN'));
+        setEl('excelFootCost', fmtVnd(Math.round(totalCost)));
+        setEl('excelFootRev', fmtVnd(Math.round(totalRev)));
+        setEl('excelFootProfit', fmtVnd(Math.round(totalProfit)), `px-2.5 py-2.5 text-right font-bold whitespace-nowrap ${totalProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`);
+      }
+
+      async function deleteExcelRowRemote(rowId) {
+        try {
+          const client = getSupabaseClient();
+          if (!client) return;
+          const { data: sess } = await client.auth.getSession();
+          if (sess && sess.session) {
+            await client.from('gp_items').delete().eq('id', rowId).eq('user_id', sess.session.user.id);
+          }
+        } catch (_) {}
+      }
+
+      function exportExcelSheetToXlsx() {
+        if (typeof window.XLSX === 'undefined') {
+          toast('Thư viện Excel chưa tải xong, vui lòng thử lại sau vài giây.', 'error');
+          return;
+        }
+        const rows = getFilteredExcelRows();
+        if (!rows.length) {
+          toast('Chưa có dòng dữ liệu nào để xuất Excel.', 'info');
+          return;
+        }
+        let sumQty = 0, sumCost = 0, sumRev = 0, sumProfit = 0;
+        const data = rows.map((r, idx) => {
+          const m = calcExcelRowMetrics(r);
+          sumQty += m.qty;
+          sumCost += m.totalCostWithTax;
+          sumRev += m.totalRevenue;
+          sumProfit += m.profit;
+          return {
+            'STT': idx + 1,
+            'Ngày nhập hàng': r.importDate || '',
+            'Ngày bán': r.saleDate || '',
+            'Mã hàng': r.sku || '',
+            'Tên hàng': r.name || '',
+            'Nhà sản xuất': r.manufacturer || '',
+            'Số lượng': m.qty,
+            'Giá gốc (VNĐ)': m.cost,
+            'Thuế (%)': m.tax,
+            'Giá bán (VNĐ)': m.sale,
+            'Tổng vốn gồm thuế (VNĐ)': Math.round(m.totalCostWithTax),
+            'Doanh thu (VNĐ)': Math.round(m.totalRevenue),
+            'Lợi nhuận (VNĐ)': Math.round(m.profit),
+            'Trạng thái thanh toán': r.paymentStatus || 'Chưa thanh toán',
+            'Ghi chú': r.note || ''
+          };
+        });
+        data.push({
+          'STT': 'TỔNG',
+          'Ngày nhập hàng': '',
+          'Ngày bán': '',
+          'Mã hàng': `${rows.length} dòng`,
+          'Tên hàng': '',
+          'Nhà sản xuất': '',
+          'Số lượng': sumQty,
+          'Giá gốc (VNĐ)': '',
+          'Thuế (%)': '',
+          'Giá bán (VNĐ)': '',
+          'Tổng vốn gồm thuế (VNĐ)': Math.round(sumCost),
+          'Doanh thu (VNĐ)': Math.round(sumRev),
+          'Lợi nhuận (VNĐ)': Math.round(sumProfit),
+          'Trạng thái thanh toán': '',
+          'Ghi chú': ''
+        });
+        const ws = window.XLSX.utils.json_to_sheet(data);
+        ws['!cols'] = [
+          { wch: 6 }, { wch: 15 }, { wch: 15 }, { wch: 14 }, { wch: 24 },
+          { wch: 18 }, { wch: 10 }, { wch: 15 }, { wch: 10 }, { wch: 15 },
+          { wch: 20 }, { wch: 18 }, { wch: 18 }, { wch: 20 }, { wch: 26 }
+        ];
+        const wb = window.XLSX.utils.book_new();
+        window.XLSX.utils.book_append_sheet(wb, ws, 'HangHoa');
+        const fname = `GusanPolo_HangHoa_${new Date().toISOString().slice(0, 10)}.xlsx`;
+        window.XLSX.writeFile(wb, fname);
+        addActivity(`Xuất bảng Excel hàng hóa (${rows.length} dòng)`);
+        toast(`Đã xuất tệp ${fname}!`, 'success');
+      }
+
+      function normalizeExcelDate(val) {
+        if (val === null || val === undefined || val === '') return '';
+        if (typeof val === 'number' && val > 20000 && val < 90000) {
+          const d = new Date(Math.round((val - 25569) * 86400 * 1000));
+          if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+        }
+        const s = String(val).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+        const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+        if (m) {
+          const yyyy = m[3].length === 2 ? '20' + m[3] : m[3];
+          return `${yyyy}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+        }
+        return '';
+      }
+
+      function handleExcelSheetImport(file) {
+        if (!file) return;
+        if (typeof window.XLSX === 'undefined') {
+          toast('Thư viện đọc Excel chưa sẵn sàng.', 'error');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const data = new Uint8Array(ev.target.result);
+            const wb = window.XLSX.read(data, { type: 'array' });
+            const ws = wb.Sheets[wb.SheetNames[0]];
+            const json = window.XLSX.utils.sheet_to_json(ws, { defval: '' });
+            if (!json.length) {
+              toast('Tệp Excel không có dữ liệu.', 'error');
+              return;
+            }
+            const pick = (obj, keys) => {
+              const entries = Object.entries(obj);
+              for (const k of keys) {
+                const found = entries.find(([ek]) => ek.toLowerCase().normalize('NFC').includes(k));
+                if (found && found[1] !== '') return found[1];
+              }
+              return '';
+            };
+            const parseNum = (v, fallback = 0) => {
+              if (typeof v === 'number') return v;
+              const cleaned = String(v || '').replace(/[^\d.\-]/g, '');
+              const n = parseFloat(cleaned);
+              return isNaN(n) ? fallback : n;
+            };
+            if (!Array.isArray(db.excelRows)) db.excelRows = [];
+            let added = 0;
+            json.forEach((rowObj, idx) => {
+              const sttVal = String(pick(rowObj, ['stt'])).toUpperCase();
+              if (sttVal.includes('TỔNG') || sttVal === 'TOTAL') return;
+              const rawStatus = String(pick(rowObj, ['trạng thái', 'thanh toán', 'status']) || '').trim();
+              const matchedStatus = EXCEL_PAYMENT_STATUSES.find(s => s.toLowerCase() === rawStatus.toLowerCase()) || 'Chưa thanh toán';
+              const newRow = {
+                id: uid('xls'),
+                importDate: normalizeExcelDate(pick(rowObj, ['ngày nhập', 'import'])),
+                saleDate: normalizeExcelDate(pick(rowObj, ['ngày bán', 'sale date', 'xuất'])),
+                sku: String(pick(rowObj, ['mã hàng', 'mã sp', 'sku', 'code']) || '').trim(),
+                name: String(pick(rowObj, ['tên hàng', 'tên sp', 'sản phẩm', 'product', 'name']) || '').trim(),
+                manufacturer: String(pick(rowObj, ['nhà sản xuất', 'nsx', 'hãng', 'manufacturer', 'brand']) || '').trim(),
+                qty: Math.max(0, parseNum(pick(rowObj, ['số lượng', 'sl', 'qty', 'quantity']), 1)),
+                costPrice: parseNum(pick(rowObj, ['giá gốc', 'giá nhập', 'vốn', 'cost']), 0),
+                taxRate: parseNum(pick(rowObj, ['thuế', 'vat', 'tax']), 0),
+                salePrice: parseNum(pick(rowObj, ['giá bán', 'sale price', 'đơn giá bán']), 0),
+                paymentStatus: matchedStatus,
+                note: String(pick(rowObj, ['ghi chú', 'note']) || '').trim(),
+                createdAt: Date.now() + idx
+              };
+              if (newRow.sku || newRow.name || newRow.manufacturer || newRow.costPrice || newRow.salePrice) {
+                db.excelRows.unshift(newRow);
+                added += 1;
+              }
+            });
+            saveDB();
+            renderMainView();
+            addActivity(`Nhập ${added} dòng từ tệp Excel ${file.name}`);
+            toast(`Đã nhập thành công ${added} dòng hàng hóa!`, 'success');
+          } catch (err) {
+            toast('Không thể đọc tệp Excel. Hãy kiểm tra lại định dạng (.xlsx, .xls, .csv).', 'error');
+          }
+        };
+        reader.readAsArrayBuffer(file);
+      }
+
+      function renderExcelSheet(main) {
+        if (!Array.isArray(db.excelRows)) db.excelRows = [];
+        const rows = getFilteredExcelRows();
+        const hasFilters = Boolean(ui.excelSearch || (ui.excelStatusFilter && ui.excelStatusFilter !== 'all') || ui.excelDateFrom || ui.excelDateTo);
+
+        main.innerHTML = `
+          <div class="max-w-[1440px] mx-auto space-y-5 fade-in">
+            <!-- Header & Actions -->
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <h1 class="text-2xl font-bold flex items-center gap-2.5">
+                  <span class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center">
+                    <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+                  </span>
+                  Bảng Excel Hàng hóa
+                </h1>
+                <p class="text-sm text-slate-400 mt-1">Theo dõi nhập - bán, mã hàng, nhà sản xuất, giá gốc, thuế, giá bán, lợi nhuận tự tính và trạng thái thanh toán.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="excelAddRowBtn" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-sm font-medium flex items-center gap-1.5 shadow-lg shadow-emerald-600/20">
+                  <i data-lucide="plus" class="w-4 h-4"></i> Thêm dòng
+                </button>
+                <button id="excelImportBtn" class="px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 text-sm font-medium flex items-center gap-1.5">
+                  <i data-lucide="upload" class="w-4 h-4 text-blue-400"></i> Nhập Excel
+                </button>
+                <button id="excelExportBtn" class="px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 text-sm font-medium flex items-center gap-1.5">
+                  <i data-lucide="download" class="w-4 h-4 text-emerald-400"></i> Xuất .xlsx
+                </button>
+                <button id="excelSyncBtn" class="px-3.5 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 text-sm font-medium flex items-center gap-1.5">
+                  <i data-lucide="cloud-upload" class="w-4 h-4 text-purple-400"></i> Đồng bộ
+                </button>
+              </div>
+            </div>
+
+            <!-- Live KPI Cards -->
+            <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+              <div class="glass-card rounded-2xl p-3.5">
+                <div class="text-xs text-slate-400 flex items-center justify-between">Số dòng / Số lượng <i data-lucide="package" class="w-3.5 h-3.5 text-blue-400"></i></div>
+                <div id="excelKpiCount" class="text-lg sm:text-xl font-bold mt-1 text-slate-100">0</div>
+              </div>
+              <div class="glass-card rounded-2xl p-3.5">
+                <div class="text-xs text-slate-400 flex items-center justify-between">Tổng vốn (gồm thuế) <i data-lucide="wallet" class="w-3.5 h-3.5 text-amber-400"></i></div>
+                <div id="excelKpiCost" class="text-lg sm:text-xl font-bold mt-1 text-amber-300">0 đ</div>
+              </div>
+              <div class="glass-card rounded-2xl p-3.5">
+                <div class="text-xs text-slate-400 flex items-center justify-between">Tổng doanh thu <i data-lucide="trending-up" class="w-3.5 h-3.5 text-blue-400"></i></div>
+                <div id="excelKpiRev" class="text-lg sm:text-xl font-bold mt-1 text-blue-300">0 đ</div>
+              </div>
+              <div class="glass-card rounded-2xl p-3.5">
+                <div class="text-xs text-slate-400 flex items-center justify-between">Tổng lợi nhuận <i data-lucide="coins" class="w-3.5 h-3.5 text-emerald-400"></i></div>
+                <div id="excelKpiProfit" class="text-lg sm:text-xl font-bold mt-1 text-emerald-400">0 đ</div>
+              </div>
+              <div class="glass-card rounded-2xl p-3.5 col-span-2 lg:col-span-1">
+                <div class="text-xs text-slate-400 flex items-center justify-between">Chưa thu / Công nợ <i data-lucide="clock" class="w-3.5 h-3.5 text-rose-400"></i></div>
+                <div id="excelKpiUnpaid" class="text-base sm:text-lg font-bold mt-1 text-rose-300">0 đơn</div>
+              </div>
+            </div>
+
+            <!-- Filter Bar -->
+            <div class="glass-card rounded-2xl p-3.5 flex flex-wrap items-center gap-2.5">
+              <div class="relative flex-1 min-w-[200px]">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input id="excelSearchInput" type="text" value="${esc(ui.excelSearch || '')}" placeholder="Tìm mã hàng, tên hàng, nhà sản xuất, ghi chú..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-950/80 border border-slate-800 text-sm text-slate-100 focus:outline-none focus:border-blue-500" />
+              </div>
+              <select id="excelStatusFilterSel" class="px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-800 text-sm text-slate-200 focus:outline-none focus:border-blue-500">
+                <option value="all" ${ui.excelStatusFilter === 'all' ? 'selected' : ''}>Tất cả trạng thái</option>
+                ${EXCEL_PAYMENT_STATUSES.map(s => `<option value="${esc(s)}" ${ui.excelStatusFilter === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+              </select>
+              <div class="flex items-center gap-1.5 text-xs text-slate-400">
+                <span>Nhập từ</span>
+                <input id="excelDateFromInput" type="date" value="${esc(ui.excelDateFrom || '')}" class="px-2.5 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-blue-500" />
+                <span>đến</span>
+                <input id="excelDateToInput" type="date" value="${esc(ui.excelDateTo || '')}" class="px-2.5 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-blue-500" />
+              </div>
+              <select id="excelSortSel" class="px-3 py-2 rounded-xl bg-slate-950/80 border border-slate-800 text-sm text-slate-200 focus:outline-none focus:border-blue-500">
+                <option value="newest" ${ui.excelSort === 'newest' ? 'selected' : ''}>Sắp xếp: Mới thêm</option>
+                <option value="import_desc" ${ui.excelSort === 'import_desc' ? 'selected' : ''}>Ngày nhập mới → cũ</option>
+                <option value="sale_desc" ${ui.excelSort === 'sale_desc' ? 'selected' : ''}>Ngày bán mới → cũ</option>
+                <option value="profit_desc" ${ui.excelSort === 'profit_desc' ? 'selected' : ''}>Lợi nhuận cao → thấp</option>
+                <option value="sku_asc" ${ui.excelSort === 'sku_asc' ? 'selected' : ''}>Mã hàng A → Z</option>
+              </select>
+              ${hasFilters ? `<button id="excelClearFiltersBtn" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-medium">Xóa lọc</button>` : ''}
+            </div>
+
+            <!-- Spreadsheet Table -->
+            <div class="glass-card rounded-2xl overflow-hidden border border-slate-800/90">
+              <div class="overflow-x-auto scrollbar-thin">
+                <table class="w-full text-left border-collapse min-w-[1280px] text-xs sm:text-sm">
+                  <thead>
+                    <tr class="bg-slate-900/95 border-b border-slate-800 text-slate-300 text-xs uppercase tracking-wider">
+                      <th class="px-2.5 py-3 text-center w-10">#</th>
+                      <th class="px-2.5 py-3 w-[135px]">Ngày nhập</th>
+                      <th class="px-2.5 py-3 w-[135px]">Ngày bán</th>
+                      <th class="px-2.5 py-3 w-[115px]">Mã hàng</th>
+                      <th class="px-2.5 py-3 min-w-[150px]">Tên hàng</th>
+                      <th class="px-2.5 py-3 min-w-[130px]">Nhà sản xuất</th>
+                      <th class="px-2.5 py-3 w-[72px] text-right">SL</th>
+                      <th class="px-2.5 py-3 w-[125px] text-right">Giá gốc (đ)</th>
+                      <th class="px-2.5 py-3 w-[82px] text-right">Thuế (%)</th>
+                      <th class="px-2.5 py-3 w-[125px] text-right">Giá bán (đ)</th>
+                      <th class="px-2.5 py-3 w-[130px] text-right">Lợi nhuận</th>
+                      <th class="px-2.5 py-3 w-[165px]">Thanh toán</th>
+                      <th class="px-2.5 py-3 min-w-[140px]">Ghi chú</th>
+                      <th class="px-2.5 py-3 w-[74px] text-center">Tác vụ</th>
+                    </tr>
+                  </thead>
+                  <tbody id="excelTableBody" class="divide-y divide-slate-800/70">
+                    ${rows.length ? rows.map((r, idx) => {
+                      const m = calcExcelRowMetrics(r);
+                      const pClass = m.profit > 0 ? 'text-emerald-400' : (m.profit < 0 ? 'text-rose-400' : 'text-slate-400');
+                      const stClass = getExcelStatusClass(r.paymentStatus || 'Chưa thanh toán');
+                      return `
+                        <tr data-row-id="${esc(r.id)}" class="hover:bg-slate-800/40 transition-colors">
+                          <td class="px-2 py-1.5 text-center text-slate-500 font-mono text-xs">${idx + 1}</td>
+                          <td class="px-1.5 py-1.5"><input data-field="importDate" type="date" value="${esc(r.importDate || '')}" class="excel-cell w-full px-2 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-slate-200 text-xs focus:outline-none focus:border-blue-500" /></td>
+                          <td class="px-1.5 py-1.5"><input data-field="saleDate" type="date" value="${esc(r.saleDate || '')}" class="excel-cell w-full px-2 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-slate-200 text-xs focus:outline-none focus:border-blue-500" /></td>
+                          <td class="px-1.5 py-1.5"><input data-field="sku" type="text" value="${esc(r.sku || '')}" placeholder="VD: SP001" class="excel-cell w-full px-2 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-blue-300 font-mono text-xs focus:outline-none focus:border-blue-500" /></td>
+                          <td class="px-1.5 py-1.5"><input data-field="name" type="text" value="${esc(r.name || '')}" placeholder="Tên sản phẩm..." class="excel-cell w-full px-2 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-slate-100 text-xs focus:outline-none focus:border-blue-500" /></td>
+                          <td class="px-1.5 py-1.5"><input data-field="manufacturer" type="text" value="${esc(r.manufacturer || '')}" placeholder="Hãng / NSX..." class="excel-cell w-full px-2 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-slate-200 text-xs focus:outline-none focus:border-blue-500" /></td>
+                          <td class="px-1.5 py-1.5"><input data-field="qty" type="number" min="0" step="1" value="${r.qty ?? 1}" class="excel-cell w-full px-2 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-slate-100 text-right text-xs focus:outline-none focus:border-blue-500" /></td>
+                          <td class="px-1.5 py-1.5"><input data-field="costPrice" type="number" min="0" step="1000" value="${r.costPrice ?? 0}" class="excel-cell w-full px-2 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-amber-200 text-right text-xs focus:outline-none focus:border-blue-500" /></td>
+                          <td class="px-1.5 py-1.5"><input data-field="taxRate" type="number" min="0" max="100" step="0.5" value="${r.taxRate ?? 0}" class="excel-cell w-full px-2 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-slate-200 text-right text-xs focus:outline-none focus:border-blue-500" /></td>
+                          <td class="px-1.5 py-1.5"><input data-field="salePrice" type="number" min="0" step="1000" value="${r.salePrice ?? 0}" class="excel-cell w-full px-2 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-blue-200 text-right text-xs focus:outline-none focus:border-blue-500" /></td>
+                          <td class="excel-profit-cell px-2.5 py-1.5 text-right font-semibold whitespace-nowrap text-xs ${pClass}">${fmtVnd(Math.round(m.profit))}</td>
+                          <td class="px-1.5 py-1.5">
+                            <select data-field="paymentStatus" class="excel-cell w-full px-2 py-1.5 rounded-lg border text-xs font-medium focus:outline-none ${stClass}">
+                              ${EXCEL_PAYMENT_STATUSES.map(s => `<option value="${esc(s)}" class="bg-slate-900 text-slate-100" ${(r.paymentStatus || 'Chưa thanh toán') === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+                            </select>
+                          </td>
+                          <td class="px-1.5 py-1.5"><input data-field="note" type="text" value="${esc(r.note || '')}" placeholder="Ghi chú..." class="excel-cell w-full px-2 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-slate-300 text-xs focus:outline-none focus:border-blue-500" /></td>
+                          <td class="px-1.5 py-1.5 text-center whitespace-nowrap">
+                            <button data-excel-dup="${esc(r.id)}" title="Nhân bản dòng" class="p-1.5 rounded-lg text-slate-400 hover:text-blue-300 hover:bg-slate-800"><i data-lucide="copy" class="w-3.5 h-3.5"></i></button>
+                            <button data-excel-del="${esc(r.id)}" title="Xóa dòng" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('') : `
+                      <tr>
+                        <td colspan="14" class="py-12 text-center text-slate-400">
+                          <div class="flex flex-col items-center gap-2">
+                            <i data-lucide="file-spreadsheet" class="w-10 h-10 text-slate-600"></i>
+                            <p class="text-sm font-medium text-slate-300">${hasFilters ? 'Không tìm thấy dòng hàng hóa nào khớp bộ lọc.' : 'Chưa có dữ liệu hàng hóa nào.'}</p>
+                            <p class="text-xs text-slate-500">Bấm <strong>+ Thêm dòng</strong> để nhập mới hoặc <strong>Nhập Excel</strong> để tải tệp .xlsx có sẵn lên.</p>
+                          </div>
+                        </td>
+                      </tr>
+                    `}
+                  </tbody>
+                  <tfoot>
+                    <tr class="bg-slate-900/95 border-t border-slate-700/80 text-xs font-semibold text-slate-200">
+                      <td colspan="6" class="px-3 py-2.5 text-right uppercase tracking-wider text-slate-400">Tổng cộng (đang hiển thị):</td>
+                      <td id="excelFootQty" class="px-2.5 py-2.5 text-right text-slate-100">0</td>
+                      <td id="excelFootCost" colspan="2" class="px-2.5 py-2.5 text-right text-amber-300 whitespace-nowrap" title="Tổng vốn gồm thuế">0 đ</td>
+                      <td id="excelFootRev" class="px-2.5 py-2.5 text-right text-blue-300 whitespace-nowrap" title="Tổng doanh thu">0 đ</td>
+                      <td id="excelFootProfit" class="px-2.5 py-2.5 text-right font-bold whitespace-nowrap text-emerald-400">0 đ</td>
+                      <td colspan="3" class="px-3 py-2.5 text-slate-500 font-normal">Công thức: Lợi nhuận = (Giá bán − Giá gốc × (1 + Thuế%)) × SL</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+
+        lucide.createIcons();
+        updateExcelLiveTotals();
+
+        // Bind Toolbar Buttons
+        const addBtn = document.getElementById('excelAddRowBtn');
+        if (addBtn) addBtn.onclick = () => {
+          const today = new Date().toISOString().slice(0, 10);
+          const newRow = {
+            id: uid('xls'),
+            importDate: today,
+            saleDate: '',
+            sku: '',
+            name: '',
+            manufacturer: '',
+            qty: 1,
+            costPrice: 0,
+            taxRate: 10,
+            salePrice: 0,
+            paymentStatus: 'Chưa thanh toán',
+            note: '',
+            createdAt: Date.now()
+          };
+          db.excelRows.unshift(newRow);
+          saveDB();
+          renderExcelSheet(main);
+          const firstSku = main.querySelector(`tr[data-row-id="${newRow.id}"] input[data-field="sku"]`);
+          if (firstSku) firstSku.focus();
+        };
+
+        const importBtn = document.getElementById('excelImportBtn');
+        if (importBtn) importBtn.onclick = () => {
+          const inp = document.getElementById('excelSheetImportInput');
+          if (inp) {
+            inp.value = '';
+            inp.onchange = (e) => handleExcelSheetImport(e.target.files[0]);
+            inp.click();
+          }
+        };
+
+        const exportBtn = document.getElementById('excelExportBtn');
+        if (exportBtn) exportBtn.onclick = () => exportExcelSheetToXlsx();
+
+        const syncBtn = document.getElementById('excelSyncBtn');
+        if (syncBtn) syncBtn.onclick = () => syncWithSupabase();
+
+        // Bind Filter Controls
+        const searchInp = document.getElementById('excelSearchInput');
+        if (searchInp) searchInp.oninput = (e) => {
+          ui.excelSearch = e.target.value;
+          const pos = e.target.selectionStart;
+          renderExcelSheet(main);
+          const next = document.getElementById('excelSearchInput');
+          if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (_) {} }
+        };
+        const statusSel = document.getElementById('excelStatusFilterSel');
+        if (statusSel) statusSel.onchange = (e) => { ui.excelStatusFilter = e.target.value; renderExcelSheet(main); };
+        const dfInp = document.getElementById('excelDateFromInput');
+        if (dfInp) dfInp.onchange = (e) => { ui.excelDateFrom = e.target.value; renderExcelSheet(main); };
+        const dtInp = document.getElementById('excelDateToInput');
+        if (dtInp) dtInp.onchange = (e) => { ui.excelDateTo = e.target.value; renderExcelSheet(main); };
+        const sortSel = document.getElementById('excelSortSel');
+        if (sortSel) sortSel.onchange = (e) => { ui.excelSort = e.target.value; renderExcelSheet(main); };
+        const clearBtn = document.getElementById('excelClearFiltersBtn');
+        if (clearBtn) clearBtn.onclick = () => {
+          ui.excelSearch = '';
+          ui.excelStatusFilter = 'all';
+          ui.excelDateFrom = '';
+          ui.excelDateTo = '';
+          renderExcelSheet(main);
+        };
+
+        // Bind Live Inline Cell Editing (no full re-render -> never loses focus)
+        const tbody = document.getElementById('excelTableBody');
+        if (tbody) {
+          const handleCellEdit = (e) => {
+            const el = e.target.closest('.excel-cell');
+            if (!el) return;
+            const tr = el.closest('tr[data-row-id]');
+            if (!tr) return;
+            const rowId = tr.getAttribute('data-row-id');
+            const field = el.getAttribute('data-field');
+            const row = db.excelRows.find(x => x.id === rowId);
+            if (!row) return;
+            if (field === 'qty' || field === 'costPrice' || field === 'taxRate' || field === 'salePrice') {
+              row[field] = el.value === '' ? 0 : Number(el.value);
+            } else {
+              row[field] = el.value;
+            }
+            if (field === 'paymentStatus') {
+              el.className = `excel-cell w-full px-2 py-1.5 rounded-lg border text-xs font-medium focus:outline-none ${getExcelStatusClass(row.paymentStatus)}`;
+            }
+            const m = calcExcelRowMetrics(row);
+            const pCell = tr.querySelector('.excel-profit-cell');
+            if (pCell) {
+              pCell.textContent = fmtVnd(Math.round(m.profit));
+              const pClass = m.profit > 0 ? 'text-emerald-400' : (m.profit < 0 ? 'text-rose-400' : 'text-slate-400');
+              pCell.className = `excel-profit-cell px-2.5 py-1.5 text-right font-semibold whitespace-nowrap text-xs ${pClass}`;
+            }
+            saveDB();
+            updateExcelLiveTotals();
+          };
+          tbody.addEventListener('input', handleCellEdit);
+          tbody.addEventListener('change', handleCellEdit);
+          tbody.addEventListener('click', (e) => {
+            const dupBtn = e.target.closest('[data-excel-dup]');
+            if (dupBtn) {
+              const id = dupBtn.getAttribute('data-excel-dup');
+              const orig = db.excelRows.find(x => x.id === id);
+              if (orig) {
+                const copy = { ...orig, id: uid('xls'), createdAt: Date.now() };
+                const idx = db.excelRows.findIndex(x => x.id === id);
+                db.excelRows.splice(idx + 1, 0, copy);
+                saveDB();
+                renderExcelSheet(main);
+                toast('Đã nhân bản dòng hàng hóa.', 'success');
+              }
+              return;
+            }
+            const delBtn = e.target.closest('[data-excel-del]');
+            if (delBtn) {
+              const id = delBtn.getAttribute('data-excel-del');
+              db.excelRows = db.excelRows.filter(x => x.id !== id);
+              saveDB();
+              deleteExcelRowRemote(id);
+              renderExcelSheet(main);
+              toast('Đã xóa dòng hàng hóa.', 'info');
+            }
+          });
         }
       }
 
@@ -4289,7 +4848,8 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
           const rows = [
             ...db.files.map(f => ({ id: f.id, user_id: uidUser, kind: 'file', payload: f })),
             ...db.notes.map(n => ({ id: n.id, user_id: uidUser, kind: 'note', payload: n })),
-            ...db.tasks.map(t => ({ id: t.id, user_id: uidUser, kind: 'task', payload: t }))
+            ...db.tasks.map(t => ({ id: t.id, user_id: uidUser, kind: 'task', payload: t })),
+            ...(db.excelRows || []).map(x => ({ id: x.id, user_id: uidUser, kind: 'excel_row', payload: x }))
           ];
           rows.push({
             id: `prefs_${uidUser}`,
@@ -4317,10 +4877,12 @@ ${contextStr || 'Chưa có tệp đính kèm.'}${hostCtx}`;
             const rFiles = remote.filter(r => r.kind === 'file').map(r => r.payload);
             const rNotes = remote.filter(r => r.kind === 'note').map(r => r.payload);
             const rTasks = remote.filter(r => r.kind === 'task').map(r => r.payload);
+            const rExcel = remote.filter(r => r.kind === 'excel_row').map(r => r.payload);
             const rPrefs = remote.find(r => r.kind === 'prefs' && r.payload);
             if (rFiles.length) db.files = rFiles;
             if (rNotes.length) db.notes = rNotes;
             if (rTasks.length) db.tasks = rTasks;
+            if (rExcel.length) db.excelRows = rExcel;
             if (rPrefs && rPrefs.payload) {
               if (rPrefs.payload.geminiKey && (!db.cloud.geminiKey || !db.cloud.geminiKey.trim())) db.cloud.geminiKey = rPrefs.payload.geminiKey;
               if (rPrefs.payload.bgColor !== undefined && !db.settings.bgColor) db.settings.bgColor = rPrefs.payload.bgColor;
