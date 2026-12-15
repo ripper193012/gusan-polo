@@ -391,6 +391,10 @@
           <span id="syncDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
           <span id="syncLabel">Đã đồng bộ v1.0</span>
         </button>
+        <button id="quickExcelBtn" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold transition-colors whitespace-nowrap shrink-0" title="Mở Bảng Excel Hàng hóa">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+          <span>Excel</span>
+        </button>
         <button id="quickAiBtn" class="p-2 rounded-xl hover:bg-purple-500/20 text-purple-400 transition-colors" title="Trợ lý AI Gusan">
           <i data-lucide="sparkles" class="w-5 h-5"></i>
         </button>
@@ -1712,6 +1716,7 @@
               </div>
               <div class="flex flex-wrap gap-2">
                 <button data-goto="drive" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium flex items-center gap-1.5"><i data-lucide="upload-cloud" class="w-4 h-4"></i> Mở Drive</button>
+                <button data-goto="excel" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium flex items-center gap-1.5 shadow-md shadow-emerald-600/20"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Bảng Excel</button>
                 <button data-goto="notes" class="px-3.5 py-2 rounded-xl bg-space-850 hover:bg-slate-800 border border-slate-700 text-xs font-medium flex items-center gap-1.5"><i data-lucide="notebook-pen" class="w-4 h-4 text-indigo-400"></i> Tạo ghi chú</button>
                 <button data-goto="ai" class="px-3.5 py-2 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/30 text-purple-300 text-xs font-medium flex items-center gap-1.5"><i data-lucide="sparkles" class="w-4 h-4"></i> Hỏi AI Gusan</button>
               </div>
@@ -3589,6 +3594,7 @@
           document.getElementById('mobileDrawerBackdrop').classList.add('hidden');
         };
         document.getElementById('brandHomeBtn').onclick = () => { ui.view = 'dashboard'; renderShell(); };
+        document.getElementById('quickExcelBtn').onclick = () => { ui.view = 'excel'; renderShell(); };
         document.getElementById('quickAiBtn').onclick = () => { ui.view = 'ai'; renderShell(); };
         document.getElementById('notifBellBtn').onclick = () => { ui.view = 'notifications'; renderShell(); };
         document.getElementById('userAvatarBtn').onclick = () => { ui.view = 'account'; renderShell(); };
